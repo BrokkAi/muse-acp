@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Move to version 5.6.1 of the ACP Rust SDK (`agent-client-protocol`, schema
+  1.22.0) from 5.3.0 (schema 1.18.0). Nothing an editor sees changes from the
+  upgrade itself: the only source changes follow two v2 payloads the newer
+  schema reshaped, and schema 1.20 made plan operations and subagent sessions
+  stable, so their unstable feature flags are gone from the dependency.
+
 ## 0.26.0
 
 - Complete the slash-command plugin lifecycle with `/plugin list` and
