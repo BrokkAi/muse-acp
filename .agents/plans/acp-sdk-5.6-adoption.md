@@ -29,7 +29,8 @@ The strongest single piece of evidence is `tests/acp_serve.rs`, which drives the
 - [x] (2026-12-02 14:40Z) Gates: fmt, Clippy with `-D warnings`, the full workspace suite (929 tests), `--selftest`, the npm launcher tests (4/4), the Python script tests (41, 6 skipped), `install.sh` syntax, and the npm smoke run.
 - [x] (2026-12-02 14:50Z) Downloaded the pinned Muse 1.4.25-R9361.1 Linux build, matched its SHA-256 to the release manifest (`c1b728fb...`), and confirmed its own `muse schema generate-json-schema` export is byte-identical to the vendored `tests/protocol/stable/` bundle.
 - [x] (2026-12-02 15:00Z) Live loopback suite against that binary: 48 of 53 pass; the 5 shell and monitor tests fail on `bwrap: Can't mount proc on /newroot/proc: Operation not permitted`, and the same 5 fail identically on the pre-change tree at 5.3.0, so the container is the cause.
-- [ ] Commit, open the pull request, and run the SlopCop check.
+- [x] (2026-12-02 15:20Z) Opened [#499](https://github.com/BrokkAi/muse-acp/pull/499) and reviewed it: no correctness or compatibility defect; two editorial nits fixed in a follow-up commit (changelog led with feature-flag minutiae, pin comment was abstract). SlopCop passes.
+- [x] (2026-12-02 15:40Z) A CI re-run failed `test` on the comment-only commit with `an_air_child_that_runs_again_is_a_new_generation`, an ordering race this change does not touch; tracked as [#500](https://github.com/BrokkAi/muse-acp/issues/500). Re-running the failed jobs passed all six checks.
 
 
 ## Surprises & Discoveries
@@ -52,6 +53,9 @@ The strongest single piece of evidence is `tests/acp_serve.rs`, which drives the
 
 - Observation: The Muse SDK repository has not moved since the 1.4.25 remirror, so there is nothing to re-vendor.
   Evidence: `git ls-remote https://github.com/meta-models/muse-code-sdk HEAD` returns `e6ef4a64473d9865d3dfb385688ec2caab09e5dc`, the revision already recorded in `tests/protocol/PROVENANCE.md`, and its newest commits are the 1.4.25 (2026-11-21) and 1.4.24 (2026-11-19) remirrors.
+
+- Observation: One CI run of this pull request failed a test this change cannot affect, and a re-run was green.
+  Evidence: run 46905746814's `test` job failed `an_air_child_that_runs_again_is_a_new_generation` at `tests/acp_serve.rs:13878` with the new generation's `subagent_spawned` observed before the ended generation's `subagent_state_update: completed`. That commit changed only two comments, and the same source had passed in run 46904590555, so both orders are reachable from one binary. `Fold::settle_subagent` in `src/fold.rs` states the intended order and enforces it by holding a child's terminal state while its transcript is read, so this is a real pre-existing race, filed as [#500](https://github.com/BrokkAi/muse-acp/issues/500) rather than papered over by relaxing the test. It does not reproduce here: 40 runs of the test alone and 12 full `acp_serve` runs at `--test-threads 16` were green.
 
 - Observation: The pinned Muse build is still 1.4.25, and it still exports exactly the vendored stable bundle.
   Evidence: `channels/muse-stable` names `1.4.25-R9361.1`; its Linux artifact's SHA-256 is `c1b728fb9732503c...` as the release manifest publishes; and that binary's `muse schema generate-json-schema --out` output is byte-identical to `tests/protocol/stable/manifest.json` and `msp.schema.json`.
@@ -82,7 +86,7 @@ The strongest single piece of evidence is `tests/acp_serve.rs`, which drives the
 
 The adapter builds against `agent-client-protocol` 5.6.1 (schema crate 1.22.0, derive 5.6.1) with a 14-line diff to `Cargo.lock`, a two-line feature edit in `Cargo.toml`, and two-line source changes in `src/out.rs`. Every repository gate passes, and no test assertion changed, so the ACP frames an editor receives are unchanged. Against the pinned Muse 1.4.25 build the live loopback suite passes 48 of 53; the five failures are shell and monitor tests the container cannot run at all, since the same five fail identically at the pre-change pin.
 
-What remains: session cursors with prompt idempotency keys, `session/options`, agent skills, prompt suggestions, the speed config category, and MCP/`message` attribution are all surfaces this adapter still does not use; each needs its own plan if a host starts asking for it. The five sandbox-dependent live tests are for the nightly matrix, which runs on hosts with working user namespaces.
+What remains: session cursors with prompt idempotency keys, `session/options`, agent skills, prompt suggestions, the speed config category, and MCP/`message` attribution are all surfaces this adapter still does not use; each needs its own plan if a host starts asking for it. The five sandbox-dependent live tests are for the nightly matrix, which runs on hosts with working user namespaces. Separately, [#500](https://github.com/BrokkAi/muse-acp/issues/500) tracks an AIR subagent ordering race observed once during this pull request's CI.
 
 Lessons: the SDK's release notes per crate are the fastest way to tell a representation change from a wire change, and the exact-frame integration suite is what makes a five-version jump cheap — it, not a manual diff, is the thing that proves an upgrade is invisible to editors.
 
@@ -193,3 +197,5 @@ The upstream release notes that matter, from `github.com/agentclientprotocol/rus
 2026-12-02: Created during the upgrade, after the pin, the two schema-driven edits, and the gate run.
 
 2026-12-02: Recorded the live loopback result against the pinned 1.4.25 build and the pre-change comparison that attributes its five failures to the container's unusable user namespaces; added the live-suite commands to Concrete Steps and named the specific frame tests in Validation.
+
+2026-12-02: Recorded the pull request, its review, and the one CI failure it hit — an AIR subagent ordering race filed as #500, which reconfirmed green on re-run and left the test's assertion in place.
