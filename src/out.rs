@@ -418,7 +418,7 @@ fn content_v2(content: CardContent) -> Option<s2::ToolCallContent> {
                     }
                 })
                 .collect();
-            s2::ToolCallContent::Diff(s2::Diff::patch(diff.patch, changes))
+            s2::ToolCallContent::Diff(Box::new(s2::Diff::patch(diff.patch, changes)))
         }
     })
 }
@@ -447,7 +447,7 @@ pub fn compaction(
             "cancelled" => s2::CompactionStatus::Cancelled,
             other => s2::CompactionStatus::Other(other.to_string()),
         };
-        let mut update = s2::CompactionUpdate::new(compaction_id.to_string(), status);
+        let mut update = s2::CompactionUpdate::new(compaction_id.to_string()).status(status);
         if let Some(error) = error {
             update = update.error(error);
         }

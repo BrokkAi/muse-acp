@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Move to version 5.6.1 of the ACP Rust SDK (`agent-client-protocol`, schema
+  1.22.0) from 5.3.0 (schema 1.18.0). The `unstable_plan_operations` and
+  `unstable_subagents` features are gone because schema 1.20 made plan
+  operations and subagent sessions stable, so the adapter no longer opts into
+  them; `unstable_protocol_v2`, `unstable_session_fork`, and
+  `unstable_end_turn_token_usage` remain. Two v2 source changes follow the
+  newer schema: a diff tool-call content boxes its payload, and
+  `compaction_update` is built from its id with a patch-style `status`. The
+  frames an editor receives are unchanged, so nothing an editor sees changes
+  from the upgrade itself.
+
 ## 0.26.0
 
 - Complete the slash-command plugin lifecycle with `/plugin list` and
