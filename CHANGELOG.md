@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.27.0
 
 - Move to version 5.6.1 of the ACP Rust SDK (`agent-client-protocol`, schema
   1.22.0) from 5.3.0 (schema 1.18.0). Nothing an editor sees changes from the
