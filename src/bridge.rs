@@ -238,6 +238,14 @@ pub fn bind(token: &str, acp_sid: &str) {
     lock(&TOKENS).insert(token.to_string(), acp_sid.to_string());
 }
 
+/// Drop a closed session's bridge credentials. A token that leaked through a
+/// Muse session log stops working once the ACP session is gone; resuming the
+/// session mints a fresh token.
+pub fn forget(acp_sid: &str) {
+    lock(&TOKENS).retain(|_, bound| bound != acp_sid);
+    lock(&CANCELS).remove(acp_sid);
+}
+
 /// The MSP `SessionMcpServerConfig` for the editor server.
 pub fn server_entry(port: u16, token: &str) -> String {
     format!(
@@ -1322,6 +1330,11 @@ fn diff_content(path: &str, old: Option<&str>, new: &str) -> Option<CardContent>
 /// metadata confirms the component does not exist; dangling symlinks are
 /// refused rather than treated as new paths. Returns the lexical path, which
 /// is the one the editor knows.
+///
+/// This is a check, not an open. ACP carries paths, so the editor performs the
+/// actual open after this returns; a process that can mutate symlinks inside a
+/// root can race that window. Closing it needs `openat`-style enforcement on
+/// the editor side, as `SECURITY.md` records.
 fn resolve_path(raw: &str, cwd: &str, roots: &[String]) -> Result<String, String> {
     if raw.trim().is_empty() {
         return Err("path must not be empty".to_string());
@@ -2038,6 +2051,17 @@ mod tests {
         assert_ne!(fresh, token);
         bind(&fresh, "sess-new");
         assert_eq!(session_token(Some("sess-new")), fresh);
+    }
+
+    #[test]
+    fn closing_a_session_forgets_its_token() {
+        let token = session_token(Some("sess-forget"));
+        let auth = format!("Bearer {token}");
+        let request = http("POST", "/mcp", &[("authorization", &auth)], "{}");
+        assert_eq!(known_bearer_token(&request), Some(token.as_str()));
+        forget("sess-forget");
+        assert_eq!(known_bearer_token(&request), None);
+        assert_ne!(session_token(Some("sess-forget")), token);
     }
 
     #[test]

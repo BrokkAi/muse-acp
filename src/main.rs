@@ -15070,6 +15070,12 @@ fn drop_acp_session(stdout: &StdoutShared, sessions: &Sessions, acp_sid: &str) -
         .remove(acp_sid);
     match removed {
         Some(s) => {
+            // The editor bridge token may have been written to a Muse session
+            // log. Stop accepting it once this session is gone; a resume mints
+            // a fresh one. Older hosts key the binding by MSP id, newer ones by
+            // the ACP id they expose, so clear both.
+            bridge::forget(&s.acp_sid);
+            bridge::forget(&s.msp_sid);
             for f in s.in_flight {
                 if s.ver == 2 {
                     acp::send_state(stdout, &s.acp_sid, "idle", Some("cancelled"));
