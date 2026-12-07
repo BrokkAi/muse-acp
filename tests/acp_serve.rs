@@ -13531,6 +13531,17 @@ fn plugin_lifecycle_lists_removes_and_refreshes_dependents() {
     );
     let initial_skill_reads = host_requests(&c, "skill/list").len();
 
+    // A plugin skill's catalog shortcut is not what `skill/setActivation`
+    // resolves: a plugin-scope write names the host's canonical id.
+    let pid = c.prompt(&sid, "/skill-activation threejs on plugin");
+    let response = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+    assert!(response.contains("messageId"), "{response}");
+    let write = host_requests(&c, "skill/setActivation")
+        .pop()
+        .expect("skill/setActivation request");
+    assert_eq!(write["selector"], "plugin:threejs:threejs", "{write}");
+    assert_eq!(write["scope"], "plugin", "{write}");
+
     let pid = c.prompt(&sid, "/plugin list");
     let response = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
     assert!(response.contains("messageId"), "{response}");

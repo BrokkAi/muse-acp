@@ -1928,6 +1928,7 @@ fn skill_catalog(host: &Arc<Hosts>, msp_sid: &str) -> Option<Vec<acp::CatalogSki
                     sources && matches!(*source, "bundled" | "user" | "project" | "plugin")
                 })
                 .map(str::to_string),
+            plugin_id: text("pluginId").map(str::to_string),
         });
     }
     Some(skills)
@@ -1935,19 +1936,27 @@ fn skill_catalog(host: &Arc<Hosts>, msp_sid: &str) -> Option<Vec<acp::CatalogSki
 
 /// Remember which selectors the session's skill catalog resolves, so prompt
 /// text is submitted as a native skill only when it names one of them, and
-/// which copy each names. A selector with two catalog copies keeps no source:
-/// the editor's command cannot say which copy was meant, so the host's bare
-/// resolution decides. A failed read forgets the previous catalog: after
-/// `skill/changed` it is known to be stale, so the host decides again until
-/// a read succeeds.
+/// which copy each names. A selector with two catalog copies keeps neither
+/// copy-specific fact: the editor's command cannot say which copy was meant,
+/// so the host's bare resolution decides. A failed read forgets the previous
+/// catalog: after `skill/changed` it is known to be stale, so the host decides
+/// again until a read succeeds.
 fn adopt_skill_catalog(sessions: &Sessions, acp_sid: &str, skills: Option<&[acp::CatalogSkill]>) {
     let catalog = skills.map(|rows| {
-        let mut selectors: HashMap<String, Option<String>> = HashMap::new();
+        let mut selectors: HashMap<String, acp::SkillChoice> = HashMap::new();
         for skill in rows {
-            selectors
-                .entry(skill.selector.clone())
-                .and_modify(|source| *source = None)
-                .or_insert_with(|| skill.source.clone());
+            if let Some(existing) = selectors.get_mut(&skill.selector) {
+                existing.source = None;
+                existing.plugin_id = None;
+            } else {
+                selectors.insert(
+                    skill.selector.clone(),
+                    acp::SkillChoice {
+                        source: skill.source.clone(),
+                        plugin_id: skill.plugin_id.clone(),
+                    },
+                );
+            }
         }
         selectors
     });
@@ -6898,8 +6907,13 @@ fn handle_acp(
                         .unwrap_or_default()
                 };
                 let parsed = line.and_then(|line| {
-                    parse_protocol_command(&line, &workflow_children, &workflow_runs)
-                        .unwrap_or_else(|| Err(format!("unrecognized command: {line}")))
+                    parse_protocol_command(
+                        &line,
+                        skills.as_ref(),
+                        &workflow_children,
+                        &workflow_runs,
+                    )
+                    .unwrap_or_else(|| Err(format!("unrecognized command: {line}")))
                 });
                 let (method, fields) = match parsed {
                     Ok(command) => command,
@@ -9275,7 +9289,7 @@ fn video_media_type(mime: &str, uri: &str) -> Option<&'static str> {
 fn extract_prompt_parts(
     blocks: &[request::Block],
     roots: &[String],
-    skills: Option<&HashMap<String, Option<String>>>,
+    skills: Option<&HashMap<String, acp::SkillChoice>>,
     media: &mut dyn FnMut(&str, &str) -> Result<String, String>,
 ) -> Result<(Vec<String>, out::Echo), String> {
     use request::Content;
@@ -9554,12 +9568,48 @@ fn parse_workflow_child_command(
 /// A host method plus its params besides `commandId` and `sessionId`.
 type ProtocolCommand = (String, Vec<(&'static str, J)>);
 
+/// The selector a `skill/setActivation` write names on the wire. Current
+/// hosts resolve a plugin skill only by its canonical
+/// `plugin:<pluginId>:<skillId>` id, although `skill/list` advertises the
+/// bare and `<pluginId>:<skillId>` shortcuts (Muse 1.4.25 ships plugin
+/// skills, so one of those shortcuts can be the first host command). Rewrite a
+/// plugin-scope write when the session catalog proves which plugin owns the
+/// selector; leave every other selector to the host's own validation.
+fn activation_selector(
+    selector: &str,
+    scope: &str,
+    skills: Option<&HashMap<String, acp::SkillChoice>>,
+) -> String {
+    if scope != "plugin" || selector.starts_with("plugin:") {
+        return selector.to_string();
+    }
+    let Some(choice) = skills.and_then(|known| known.get(selector)) else {
+        return selector.to_string();
+    };
+    let Some(plugin_id) = choice.plugin_id.as_deref() else {
+        return selector.to_string();
+    };
+    // `pluginId` is the host's own statement that this row belongs to a
+    // plugin. The `source` field may be absent on a host that predates skill
+    // part sources, so it is not needed here.
+    // A qualified shortcut already starts with `<pluginId>:`, while a bare
+    // shortcut is the skill id alone.
+    let skill_id = selector
+        .strip_prefix(plugin_id)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .unwrap_or(selector);
+    format!("plugin:{plugin_id}:{skill_id}")
+}
+
 /// Parse `/skill-activation <selector> <on|userInvocableOnly|off> [scope]`
 /// into a `skill/setActivation` write. The scope defaults to `user`, the
 /// user's own activation setting. The host owns selector and scope
 /// validation (a write must fail a target it does not serve rather than
 /// record against an unknown one), so nothing is guessed here.
-fn parse_skill_activation_command(text: &str) -> Option<Result<ProtocolCommand, String>> {
+fn parse_skill_activation_command(
+    text: &str,
+    skills: Option<&HashMap<String, acp::SkillChoice>>,
+) -> Option<Result<ProtocolCommand, String>> {
     const USAGE: &str = "usage: /skill-activation <selector> on|userInvocableOnly|off [user|project|bundled|plugin]";
     let body = text.strip_prefix('/')?;
     let mut words = body.split_whitespace();
@@ -9586,10 +9636,11 @@ fn parse_skill_activation_command(text: &str) -> Option<Result<ProtocolCommand, 
     if words.next().is_some() {
         return Some(Err(USAGE.to_string()));
     }
+    let selector = activation_selector(selector, scope, skills);
     Some(Ok((
         "skill/setActivation".to_string(),
         vec![
-            ("selector", J::Str(selector.to_string())),
+            ("selector", J::Str(selector)),
             ("activation", J::Str(activation.to_string())),
             ("scope", J::Str(scope.to_string())),
         ],
@@ -9936,6 +9987,7 @@ fn protocol_command_text(
 /// Returns `None` when the text is not such a command.
 fn parse_protocol_command(
     text: &str,
+    skills: Option<&HashMap<String, acp::SkillChoice>>,
     workflow_children: &dyn Fn() -> Vec<fold::WorkflowChild>,
     workflow_runs: &dyn Fn() -> Vec<fold::WorkflowRun>,
 ) -> Option<Result<ProtocolCommand, String>> {
@@ -9953,7 +10005,7 @@ fn parse_protocol_command(
             parsed.map(|name| ("session/rename".to_string(), vec![("name", J::Str(name))])),
         );
     }
-    if let Some(parsed) = parse_skill_activation_command(text) {
+    if let Some(parsed) = parse_skill_activation_command(text, skills) {
         return Some(parsed);
     }
     if let Some(parsed) = parse_plugin_command(text) {
@@ -9978,7 +10030,7 @@ fn parse_protocol_command(
 /// intercepted as protocol commands first.)
 fn native_skill_part(
     text: &str,
-    skills: Option<&HashMap<String, Option<String>>>,
+    skills: Option<&HashMap<String, acp::SkillChoice>>,
 ) -> Option<String> {
     // A leading space intentionally escapes command handling in ACP clients.
     if !text.starts_with('/') {
@@ -10019,7 +10071,7 @@ fn native_skill_part(
     }
     if let Some(source) = skills
         .and_then(|known| known.get(&selector))
-        .and_then(Option::as_deref)
+        .and_then(|choice| choice.source.as_deref())
     {
         part.push_str(&format!(",\"source\":{}", esc(source)));
     }
@@ -17474,6 +17526,85 @@ mod tests {
         ] {
             assert_eq!(parse(text), None, "{text} is not a /compact command");
         }
+    }
+
+    #[test]
+    fn plugin_skill_activation_names_the_hosts_canonical_selector() {
+        use super::activation_selector;
+        use crate::acp::SkillChoice;
+        use std::collections::HashMap;
+
+        let plugin = SkillChoice {
+            source: Some("plugin".to_string()),
+            plugin_id: Some("meta-3d-generation".to_string()),
+        };
+        let mut skills = HashMap::new();
+        for selector in [
+            "3d-asset-generation",
+            "meta-3d-generation:3d-asset-generation",
+            "plugin:meta-3d-generation:3d-asset-generation",
+        ] {
+            skills.insert(selector.to_string(), plugin.clone());
+        }
+        skills.insert(
+            "blender".to_string(),
+            SkillChoice {
+                source: Some("bundled".to_string()),
+                plugin_id: None,
+            },
+        );
+
+        // Both catalog shortcuts and the canonical id end at the one form the
+        // host resolves for a plugin-scope write.
+        for selector in [
+            "3d-asset-generation",
+            "meta-3d-generation:3d-asset-generation",
+            "plugin:meta-3d-generation:3d-asset-generation",
+        ] {
+            assert_eq!(
+                activation_selector(selector, "plugin", Some(&skills)),
+                "plugin:meta-3d-generation:3d-asset-generation",
+                "{selector}"
+            );
+        }
+        // Other scopes and non-plugin skills pass through untouched, as do
+        // selectors the catalog does not know.
+        assert_eq!(
+            activation_selector("3d-asset-generation", "user", Some(&skills)),
+            "3d-asset-generation"
+        );
+        assert_eq!(
+            activation_selector("blender", "bundled", Some(&skills)),
+            "blender"
+        );
+        assert_eq!(
+            activation_selector("missing", "plugin", Some(&skills)),
+            "missing"
+        );
+        assert_eq!(
+            activation_selector("3d-asset-generation", "plugin", None),
+            "3d-asset-generation"
+        );
+        // `pluginId` alone is enough: a host may not publish `source`.
+        skills.insert(
+            "source-less-plugin".to_string(),
+            SkillChoice {
+                source: None,
+                plugin_id: Some("acme".to_string()),
+            },
+        );
+        assert_eq!(
+            activation_selector("source-less-plugin", "plugin", Some(&skills)),
+            "plugin:acme:source-less-plugin"
+        );
+
+        // Two catalog copies leave the selector to the host's bare resolution.
+        let mut ambiguous = HashMap::new();
+        ambiguous.insert("3d-asset-generation".to_string(), SkillChoice::default());
+        assert_eq!(
+            activation_selector("3d-asset-generation", "plugin", Some(&ambiguous)),
+            "3d-asset-generation"
+        );
     }
 
     #[test]

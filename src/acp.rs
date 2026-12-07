@@ -383,10 +383,7 @@ pub struct AcpSession {
     pub turn_usage: Vec<TurnUsage>,
     /// Selectors from the host's latest `skill/list` for this session.
     /// `None` until a catalog read succeeds.
-    /// The session catalog's skill selectors, each with the picked copy's
-    /// `source` when the catalog holds exactly one copy of that selector and
-    /// the host accepts a source on a skill part (Muse 1.4.11+).
-    pub skill_selectors: Option<HashMap<String, Option<String>>>,
+    pub skill_selectors: Option<HashMap<String, SkillChoice>>,
     /// MSP `config.mcpServers` JSON for the client's latest MCP servers. The
     /// host does not persist them, so a restarted host is sent them again
     /// when it loads the session.
@@ -1275,6 +1272,7 @@ pub fn reasoning_tier_name(tier: &str) -> &str {
 }
 
 /// One `skill/list` row as the ACP command catalog uses it.
+#[derive(Clone)]
 pub struct CatalogSkill {
     /// The shortcut token, advertised as the command name.
     pub selector: String,
@@ -1290,6 +1288,23 @@ pub struct CatalogSkill {
     /// vocabulary (`bundled`, `user`, `project`, `plugin`) on a host that
     /// accepts it on a submitted skill part.
     pub source: Option<String>,
+    /// The owning plugin's identifier, sent when `source` is `plugin`. A
+    /// plugin skill may contribute two catalog rows (its bare and qualified
+    /// shortcut), both naming the same plugin.
+    pub plugin_id: Option<String>,
+}
+
+/// The copy a session's `skill/list` catalog resolves for one selector.
+/// A selector carried by two catalog copies keeps neither field: the host's
+/// own bare resolution decides which copy a submitted skill names.
+#[derive(Clone, Default)]
+pub struct SkillChoice {
+    /// The picked copy's `source`, when the host accepts a source on a
+    /// submitted skill part (Muse 1.4.11+).
+    pub source: Option<String>,
+    /// The owning plugin, for translating an activation write to the host's
+    /// canonical `plugin:<pluginId>:<skillId>` selector.
+    pub plugin_id: Option<String>,
 }
 
 /// One selectable model from the host's `model/list`.
@@ -2079,6 +2094,7 @@ mod tests {
                     title: title.map(str::to_string),
                     argument_hint: hint,
                     source: None,
+                    plugin_id: None,
                 };
             let skills = vec![
                 skill(

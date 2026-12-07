@@ -2332,6 +2332,7 @@ def result_for(method, msg):
                 "description": "Build three-dimensional scenes",
                 "displayName": "Three.js",
                 "source": "plugin",
+                "pluginId": "threejs",
             })
         if SCENARIO == "skill_titles":
             # Muse 1.4.8: `title` is the skill's declared name and is absent
