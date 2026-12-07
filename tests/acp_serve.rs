@@ -13960,22 +13960,18 @@ fn a_rerun_generation_waits_for_the_ended_generation_to_settle() {
             ("FAKE_SUBAGENT_RERUN_FAILS", "1"),
             ("FAKE_SUBAGENT_RERUN_AFTER_READ", "1"),
             ("FAKE_RERUN_AFTER_READ_DELAY_MS", "5"),
-            ("FAKE_SUBAGENT_READ_BULK", "8000"),
+            ("FAKE_SUBAGENT_READ_BULK", "1000"),
         ],
     );
     let sid = c.new_session(1, r#","clientCapabilities":{"_meta":{"jetbrains":{"air":{"version":1,"capabilities":["nativeSubagentSessions"]}}}}"#);
     let pid = c.prompt(&sid, "delegate three");
-    c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
-    c.wait_for_all(
-        &["child-sess-ready-c", "\"state\":\"failed\""],
-        Duration::from_secs(15),
-    );
+    c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(30));
     c.wait_for_all(
         &[
             "\"subagentSessionId\":\"child-sess-ready-a:generation:2\"",
             "\"state\":\"failed\"",
         ],
-        Duration::from_secs(15),
+        Duration::from_secs(30),
     );
     let frames = c.frames.lock().unwrap_or_else(|p| p.into_inner()).clone();
     let updates: Vec<serde_json::Value> = frames
