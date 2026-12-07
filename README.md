@@ -161,6 +161,14 @@ untouched. Set `MUSE_ACP_VERSION` or `MUSE_ACP_INSTALL_DIR` to pin a version or
 choose another absolute directory, then add the reported directory to your user
 `PATH`.
 
+Every release asset also has a GitHub build-provenance attestation. To verify a
+downloaded archive or installer:
+
+```sh
+gh attestation verify muse-acp-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz \
+  --repo BrokkAi/muse-acp
+```
+
 From a checkout, build and install with Cargo:
 
 ```sh

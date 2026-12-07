@@ -40,6 +40,10 @@ jobs:
             target: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,6 +64,10 @@ jobs:
       - run: node --test npm/test/launcher.test.cjs
       - run: node scripts/smoke_npm.cjs
       - run: python scripts/release.py package ${{ matrix.target }}
+      - name: Attest release archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ matrix.target }}
@@ -75,6 +83,7 @@ jobs:
       contents: write
       actions: read
       id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -96,10 +105,19 @@ jobs:
           path: dist
           merge-multiple: true
       - run: cp install.sh install.ps1 dist/
+      - name: Attest release installers
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/install.*
       - name: Check publisher authorization
         run: python scripts/release.py authorize
       - name: Validate version and all staged assets
         run: python scripts/release.py staged
+      - name: Verify release provenance
+        run: |
+          for asset in dist/*; do
+            gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY"
+          done
       - name: Validate npm package
         run: |
           python scripts/npm_release.py pack

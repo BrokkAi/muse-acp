@@ -22,6 +22,27 @@ binary, README, LICENSE, NOTICE, and `release.json` with the exact commit,
 version, platform, file hashes and permissions. Windows archives have flat
 paths; Unix archives retain the installer's versioned parent directory.
 
+## Build provenance
+
+Every release asset has a GitHub build-provenance attestation. The build jobs
+attest the six archives and their checksum sidecars, and the publisher attests
+`install.sh` and `install.ps1`. Before uploading anything, the publisher
+verifies all fourteen attestations, so a tag run fails closed when provenance
+is missing.
+
+To verify a downloaded asset:
+
+```sh
+gh attestation verify muse-acp-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz \
+  --repo BrokkAi/muse-acp
+```
+
+`gh attestation verify` checks that the file's digest appears in an attestation
+signed by GitHub Actions for this repository and reports the workflow, commit,
+and event that produced it. The `.sha256` sidecar and the attestation both come
+from the release, but only the attestation binds the bytes to the tagged
+workflow run.
+
 ## Preparation (does not publish)
 
 1. Fetch master and merge it into the job's `brb/release-*` topic branch.

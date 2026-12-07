@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Attest every release asset with GitHub build provenance and verify all
+  fourteen attestations in the publisher before upload, so users can check an
+  archive or installer against the tagged workflow run with `gh attestation
+  verify`. The Windows installer now lets the OS negotiate TLS 1.3 where
+  supported, keeping TLS 1.2 as the floor on older runtimes instead of forcing
+  TLS 1.2 only. Addresses findings I1 and I2 from #441.
 - Deliver an AIR child's terminal state before announcing its rerun
   generation. The child transcript reader now holds the session lock while it
   writes the held terminal state, so a rerun folded on the routing thread

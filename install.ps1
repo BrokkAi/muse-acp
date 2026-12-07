@@ -37,6 +37,18 @@ function Download([string]$Uri, [string]$Path) {
     }
 }
 
+# Let the OS choose when the runtime exposes SystemDefault (.NET 4.7+): it
+# negotiates TLS 1.3 where Schannel supports it without naming a protocol the
+# OS cannot use. Older runtimes get TLS 1.2 as the floor.
+function Enable-TlsProtocols {
+    $names = [Enum]::GetNames([Net.SecurityProtocolType])
+    if ($names -contains 'SystemDefault') {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]'SystemDefault'
+    } else {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    }
+}
+
 # scripts/test_targets.py runs this function against a stubbed registry.
 function Resolve-Target {
     # Prefer the OS architecture from the registry: an x64 PowerShell emulated
@@ -64,7 +76,7 @@ function Resolve-Target {
 
 $tempDir = $null
 try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Enable-TlsProtocols
 
     $tag = $Version
     if ([string]::IsNullOrWhiteSpace($tag)) {

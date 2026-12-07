@@ -12,7 +12,7 @@ import release
 # downloaded, and shadows the registry read with the MUSE_ACP_TEST_REGISTRY
 # value (unset means the registry read fails).
 HARNESS = r'''
-param([string]$Installer)
+param([string]$Installer, [string]$Action = 'target')
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 $errors = $null
@@ -21,6 +21,20 @@ if ($errors.Count -gt 0) { throw ($errors | Out-String) }
 $functions = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)
 foreach ($function in $functions) {
     . ([scriptblock]::Create($function.Extent.Text))
+}
+if ($Action -eq 'tls') {
+    Enable-TlsProtocols
+    $enabled = [int][Net.ServicePointManager]::SecurityProtocol
+    $names = [Enum]::GetNames([Net.SecurityProtocolType])
+    if ($names -contains 'SystemDefault') {
+        $systemDefault = [int][Net.SecurityProtocolType]'SystemDefault'
+        if ($enabled -ne $systemDefault) { throw 'SystemDefault is available but not selected' }
+    } else {
+        $tls12 = [int][Net.SecurityProtocolType]::Tls12
+        if ($enabled -ne $tls12) { throw 'TLS 1.2 is not selected' }
+    }
+    Write-Output 'ok'
+    exit 0
 }
 function Get-ItemProperty([string]$LiteralPath, [string]$Name) {
     if ($null -eq $env:MUSE_ACP_TEST_REGISTRY) { throw 'registry unavailable' }
@@ -50,7 +64,7 @@ class InstallerArchitecture(unittest.TestCase):
         self.harness = Path(temp.name) / 'harness.ps1'
         self.harness.write_text(HARNESS)
 
-    def resolve(self, registry=None, wow64=None, process=None):
+    def resolve(self, registry=None, wow64=None, process=None, action='target'):
         env = {k: v for k, v in os.environ.items()
                if k.upper() not in ('PROCESSOR_ARCHITECTURE', 'PROCESSOR_ARCHITEW6432', 'MUSE_ACP_TEST_REGISTRY')}
         for name, value in (('MUSE_ACP_TEST_REGISTRY', registry), ('PROCESSOR_ARCHITEW6432', wow64),
@@ -58,7 +72,7 @@ class InstallerArchitecture(unittest.TestCase):
             if value is not None:
                 env[name] = value
         return subprocess.run([POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-                               '-File', str(self.harness), str(Path('install.ps1').resolve())],
+                               '-File', str(self.harness), str(Path('install.ps1').resolve()), action],
                               env=env, capture_output=True, text=True)
 
     def assertTarget(self, expected, **architecture):
@@ -86,6 +100,19 @@ class InstallerArchitecture(unittest.TestCase):
         result = self.resolve(registry='x86', process='x86')
         self.assertEqual(result.returncode, 1)
         self.assertIn('unsupported architecture: x86', result.stderr)
+
+
+@unittest.skipUnless(POWERSHELL, 'PowerShell is not installed')
+class InstallerTls(unittest.TestCase):
+    def test_os_default_when_available_else_tls_12(self):
+        with tempfile.TemporaryDirectory() as temp:
+            harness = Path(temp) / 'harness.ps1'
+            harness.write_text(HARNESS)
+            result = subprocess.run([POWERSHELL, '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+                                     '-File', str(harness), str(Path('install.ps1').resolve()), 'tls'],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'ok')
 
 
 class TargetLists(unittest.TestCase):
