@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Invalidate a session's editor bridge token when the ACP session closes or is
+  deleted, so a token exposed through a Muse session log no longer works after
+  the session ends. `SECURITY.md` now records that boundary together with the
+  remaining editor-side `openat` requirement for path confinement. Addresses L6
+  and I3 from #441.
 - Attest every release asset with GitHub build provenance and verify all
   fourteen attestations in the publisher before upload, so users can check an
   archive or installer against the tagged workflow run with `gh attestation
