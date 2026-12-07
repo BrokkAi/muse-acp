@@ -5645,6 +5645,7 @@ fn handle_acp(
                         ver,
                         &skills,
                         host.handshake().feedback,
+                        host.handshake().supports_compact_instructions(),
                     );
                     // Subscription usage is host-global and may already be
                     // known before the first session usage event arrives.
@@ -6209,6 +6210,7 @@ fn handle_acp(
                         ver,
                         &skills,
                         host.handshake().feedback,
+                        host.handshake().supports_compact_instructions(),
                     );
                 }
                 Err(e) => {
@@ -6678,6 +6680,7 @@ fn handle_acp(
                         ver,
                         &skills.unwrap_or_default(),
                         host.handshake().feedback,
+                        host.handshake().supports_compact_instructions(),
                     );
                 }
                 Err(e) => send_host_error(
@@ -7049,22 +7052,32 @@ fn handle_acp(
             // session/compact and settle immediately. The compaction item
             // (when the host emits one) arrives as its own visible update.
             // A leading space escapes the command; trailing whitespace does
-            // not.
-            let is_compact = matches!(
-                prompt.blocks.as_slice(),
-                [request::Block { content: request::Content::Text(text), .. }]
-                    if text.trim_end() == "/compact"
-            );
-            if is_compact {
+            // not. Muse 1.4.26+ also takes freeform instructions after the
+            // command; on older hosts that text keeps its historical explicit
+            // skill submission instead of being silently dropped.
+            let compact = match prompt.blocks.as_slice() {
+                [
+                    request::Block {
+                        content: request::Content::Text(text),
+                        ..
+                    },
+                ] => parse_compact_command(text),
+                _ => None,
+            };
+            if let Some(instructions) = compact
+                && (instructions.is_empty() || host.handshake().supports_compact_instructions())
+            {
                 let cmd = host.mint_cmd("cmd-");
-                let result = host.command(
-                    "session/compact",
-                    &format!(
-                        "{{\"commandId\":{},\"sessionId\":{}}}",
-                        esc(&cmd),
-                        esc(&msp_sid)
-                    ),
+                let mut params = format!(
+                    "{{\"commandId\":{},\"sessionId\":{}",
+                    esc(&cmd),
+                    esc(&msp_sid)
                 );
+                if !instructions.is_empty() {
+                    params.push_str(&format!(",\"instructions\":{}", esc(&instructions)));
+                }
+                params.push('}');
+                let result = host.command("session/compact", &params);
                 // Muse says there is nothing to compact as a noop ack or as a
                 // rejection (a session too short, or without a run yet). That
                 // is an answer, not a failure: settle with Muse's reason.
@@ -9432,6 +9445,22 @@ fn parse_goal_command(text: &str) -> Option<Result<(String, Option<String>), Str
     }
 }
 
+/// Parse `/compact [<instructions>]` into the optional guidance for the
+/// host's compaction summarizer. The plain command yields an empty string;
+/// text after one whitespace boundary yields the trimmed instructions.
+/// Returns `None` for a leading space (which escapes the command), another
+/// command, or a token that merely starts with `/compact`.
+fn parse_compact_command(text: &str) -> Option<String> {
+    let rest = text.strip_prefix("/compact")?;
+    if rest.is_empty() {
+        return Some(String::new());
+    }
+    if !rest.chars().next().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    Some(rest.trim().to_string())
+}
+
 /// Parse a `/rename <name>` protocol command into the requested session name.
 /// Returns `None` when the text is not a `/rename` command (a leading space
 /// escapes it). The name is trimmed; the host applies its own normalization
@@ -9471,8 +9500,13 @@ fn parse_workflow_child_command(
     let listing = children
         .iter()
         .map(|c| {
+            let model = if c.model_id.is_empty() {
+                String::new()
+            } else {
+                format!(", model {}", fold::sanitize_one_line(&c.model_id))
+            };
             format!(
-                "{} ({}, {}, attempt {})",
+                "{} ({}, {}, attempt {}{model})",
                 c.child_id, c.label, c.status, c.attempt
             )
         })
@@ -11494,7 +11528,14 @@ fn refresh_plugin_dependent_state(
     };
     if let Some(skills) = skill_catalog(host, msp_sid) {
         adopt_skill_catalog(sessions, &acp_sid, Some(&skills));
-        acp::send_available_commands(stdout, &acp_sid, ver, &skills, host.handshake().feedback);
+        acp::send_available_commands(
+            stdout,
+            &acp_sid,
+            ver,
+            &skills,
+            host.handshake().feedback,
+            host.handshake().supports_compact_instructions(),
+        );
         log(&format!(
             "skill catalog refreshed after plugin removal for session {msp_sid}: {} row(s)",
             skills.len()
@@ -11882,6 +11923,7 @@ fn handle_msp(
                     ver,
                     &skills,
                     host.handshake().feedback,
+                    host.handshake().supports_compact_instructions(),
                 );
             }
         }
@@ -17386,6 +17428,31 @@ mod tests {
         }
         for text in [" /goal stop", "/goals x", "goal x", "/rename x"] {
             assert_eq!(parse(text), None, "{text} is not a /goal command");
+        }
+    }
+
+    #[test]
+    fn compact_command_parses_optional_instructions() {
+        use super::parse_compact_command as parse;
+        assert_eq!(parse("/compact"), Some(String::new()));
+        assert_eq!(parse("/compact   "), Some(String::new()));
+        assert_eq!(parse("/compact\n"), Some(String::new()));
+        assert_eq!(
+            parse("/compact Focus on the API"),
+            Some("Focus on the API".to_string())
+        );
+        assert_eq!(
+            parse("/compact\n  Focus\non it  "),
+            Some("Focus\non it".to_string())
+        );
+        for text in [
+            " /compact",
+            "/compactfoo",
+            "/compacted",
+            "compact x",
+            "/rename x",
+        ] {
+            assert_eq!(parse(text), None, "{text} is not a /compact command");
         }
     }
 

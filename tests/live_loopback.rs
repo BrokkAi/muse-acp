@@ -2997,6 +2997,40 @@ fn compact_on_a_short_session_ends_with_muses_reason() {
 }
 
 #[test]
+fn compact_instructions_do_not_become_a_prompt_on_1_4_26() {
+    let test = "compact_instructions_do_not_become_a_prompt_on_1_4_26";
+    if !enabled(test) {
+        return;
+    }
+    let host = Host::start(json!({"hello": {"text": "loopback says hello"}}), None);
+    let mut adapter = Adapter::launch(&host);
+    let (release, _) = adapter_host_release(&adapter);
+    if release < (1, 4, 26) {
+        eprintln!("skipped {test}: Muse {release:?} predates compaction instructions");
+        adapter.finish();
+        return;
+    }
+    let session = adapter.new_session(&host, json!([]));
+    adapter.turn(&session, "context [[script:hello]]");
+    let calls = replies(&host).len();
+    adapter.turn(&session, "/compact Focus on the API");
+    assert!(
+        adapter
+            .text("agent_message_chunk")
+            .contains("Muse did not compact this session ("),
+        "{:?}",
+        adapter.updates("agent_message_chunk")
+    );
+    assert!(
+        !replies(&host)[calls..]
+            .iter()
+            .any(|reply| reply["text"] == "ok"),
+        "compaction instructions must not reach the model as a prompt"
+    );
+    adapter.finish();
+}
+
+#[test]
 fn a_goal_runs_until_the_model_completes_it() {
     if !enabled("a_goal_runs_until_the_model_completes_it") {
         return;

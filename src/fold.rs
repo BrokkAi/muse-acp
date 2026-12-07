@@ -452,6 +452,9 @@ pub struct WorkflowChild {
     pub attempt: u64,
     pub status: String,
     pub label: String,
+    /// The model this attempt ran with (Muse 1.4.26+); empty when the host
+    /// reported none or the field predates that release.
+    pub model_id: String,
 }
 
 /// One live workflow run, as the latest workflow item reported it.
@@ -725,6 +728,11 @@ impl SessionFold {
                             .get("label")
                             .and_then(|v| v.as_str())
                             .unwrap_or("child")
+                            .to_string(),
+                        model_id: child
+                            .get("modelId")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
                             .to_string(),
                     })
                 })
@@ -4693,7 +4701,7 @@ mod corpus_tests {
             &workflow_item(
                 2,
                 "inProgress",
-                r#"{"childId":"c1","attempt":1,"status":"started","label":"one"},{"childId":"","attempt":1,"status":"started"},{"childId":"c3","attempt":0,"status":"started"}"#,
+                r#"{"childId":"c1","attempt":1,"status":"started","label":"one","modelId":"muse-spark-1.3"},{"childId":"","attempt":1,"status":"started"},{"childId":"c3","attempt":0,"status":"started"}"#,
             ),
             &mut out,
         );
@@ -4706,6 +4714,7 @@ mod corpus_tests {
         assert_eq!(children[0].child_id, "c1");
         assert_eq!(children[0].attempt, 1);
         assert_eq!(children[0].workflow_run_id, "wfr-1");
+        assert_eq!(children[0].model_id, "muse-spark-1.3");
 
         // A retry's snapshot advances the attempt.
         fold.on_item_snapshot(
@@ -4714,11 +4723,12 @@ mod corpus_tests {
             &workflow_item(
                 4,
                 "inProgress",
-                r#"{"childId":"c1","attempt":2,"status":"started"}"#,
+                r#"{"childId":"c1","attempt":2,"status":"started","modelId":"muse-spark-1.4"}"#,
             ),
             &mut out,
         );
         assert_eq!(fold.workflow_children()[0].attempt, 2);
+        assert_eq!(fold.workflow_children()[0].model_id, "muse-spark-1.4");
 
         // An older revision delivered late never rolls it back.
         fold.on_item_snapshot(
@@ -4745,6 +4755,23 @@ mod corpus_tests {
         .unwrap();
         fold.on_item_completed("sid", 2, &completed, &mut out);
         assert!(fold.workflow_children().is_empty());
+    }
+
+    #[test]
+    fn workflow_child_model_is_optional() {
+        let mut fold = SessionFold::new();
+        let mut out = Vec::new();
+        fold.on_item_snapshot(
+            "sid",
+            2,
+            &workflow_item(
+                1,
+                "inProgress",
+                r#"{"childId":"c1","attempt":1,"status":"started"}"#,
+            ),
+            &mut out,
+        );
+        assert_eq!(fold.workflow_children()[0].model_id, "");
     }
 
     #[test]

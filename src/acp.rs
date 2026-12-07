@@ -1527,7 +1527,11 @@ pub fn session_modes(session_mode: &str) -> agent_client_protocol::v1::schema::S
 /// Catalog
 /// rows with a local command's name are deduplicated below so each local
 /// command is advertised exactly once.
-fn available_commands(skills: &[CatalogSkill], feedback: bool) -> Vec<out::Command> {
+fn available_commands(
+    skills: &[CatalogSkill],
+    feedback: bool,
+    compact_instructions: bool,
+) -> Vec<out::Command> {
     let command = |name: &str, description: &str, hint: Option<&str>| out::Command {
         name: name.to_string(),
         description: description.to_string(),
@@ -1536,7 +1540,11 @@ fn available_commands(skills: &[CatalogSkill], feedback: bool) -> Vec<out::Comma
     };
     let goal_hint = "[<objective>|edit <objective>|clear|pause|resume]";
     let mut items = vec![
-        command("compact", "Compact the session context", None),
+        command(
+            "compact",
+            "Compact the session context",
+            compact_instructions.then_some("[<instructions>]"),
+        ),
         command(
             "goal",
             "Start or manage continuous work toward a goal",
@@ -1621,10 +1629,15 @@ pub fn send_available_commands(
     ver: u8,
     skills: &[CatalogSkill],
     feedback: bool,
+    compact_instructions: bool,
 ) {
     send_note(
         stdout,
-        out::available_commands(acp_sid, ver, available_commands(skills, feedback)),
+        out::available_commands(
+            acp_sid,
+            ver,
+            available_commands(skills, feedback, compact_instructions),
+        ),
     );
 }
 
@@ -2077,9 +2090,10 @@ mod tests {
                 skill("rename", "Host rename skill", None, None),
                 skill("feedback", "Host feedback skill", None, None),
             ];
-            let commands = out::available_commands("s", ver, available_commands(&skills, true))
-                .params()["update"]["availableCommands"]
-                .to_string();
+            let commands =
+                out::available_commands("s", ver, available_commands(&skills, true, false))
+                    .params()["update"]["availableCommands"]
+                    .to_string();
             assert!(
                 commands.contains("\"name\":\"feedback\""),
                 "a granted feedback capability must be advertised: {commands}"

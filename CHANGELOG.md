@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+- Refresh the dependency lock. The ACP Rust SDK stays at
+  `agent-client-protocol` 5.6.1 (schema 1.22.0), the newest published version;
+  `serde_json` moves to 1.0.157 and the transitive tree follows, including
+  `serde_with` 3.25 and the `jiff` 1.x line. No source change comes from the
+  dependency move.
+- Adopt the Muse 1.4.26 canary stable surface. The vendored bundle and
+  compatibility table move to the `1.4.26-R9515.1` build's own export
+  (`sha256:8f406102...` at compatibility epoch 0), which adds the optional
+  `WorkflowChild.modelId` and the resume-side `ResumedPrunedSubagent` facts.
+  The 1.4.25 fingerprint stays tested. 1.4.26 joins the Linux, Windows x64, and
+  macOS arm64 nightly matrix while 1.4.25 remains the stable-channel baseline
+  until Muse promotes it.
+- On Muse 1.4.26+, `/compact <instructions>` sends the trimmed text as
+  `session/compact.instructions`, so the editor user can guide that one
+  compaction's summary. A bare `/compact` is unchanged, the command palette
+  advertises the instructions hint only when the host supports it, and older
+  hosts keep their previous explicit-skill fallback for text after the
+  command.
+- Show a running workflow child's model in the `/workflow-child` listing when
+  it reports one (Muse 1.4.26+). Control still keys on the run, child, and
+  attempt.
+
 ## 0.27.0
 
 - Move to version 5.6.1 of the ACP Rust SDK (`agent-client-protocol`, schema

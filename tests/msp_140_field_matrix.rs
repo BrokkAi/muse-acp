@@ -13,8 +13,10 @@
 //! body completion, Bash Title, superseded result, notice origin, error
 //! kinds, stop refusal, experimental fingerprint, developer prompt, and read
 //! additions, the 1.4.20 re-pin's clear flag, and the 1.4.23 re-pin's
-//! browser notices, before-anchor, and compatibility epoch, and the 1.4.25
-//! re-pin's pruned-child identity fields, join the same matrix),
+//! browser notices, before-anchor, and compatibility epoch, the 1.4.25
+//! re-pin's pruned-child identity fields, and the 1.4.26 re-pin's
+//! workflow-child model and resume-side pruned-child facts, join the same
+//! matrix),
 //! whether it earns an ACP mapping or an explicit "Intentionally ignored"
 //! disposition. This test keeps that matrix
 //! honest in two ways: every addition has exactly one disposition row in
@@ -156,6 +158,10 @@ const ADDITIONS: &[&str] = &[
     "SchemaInfo.compatibilityEpoch",
     "PrunedSubagent.parentSubagentId",
     "PrunedSubagent.subagentId",
+    "WorkflowChild.modelId",
+    "ResumedPrunedSubagent.parentSubagentId",
+    "ResumedPrunedSubagent.subagentId",
+    "ResumedPrunedSubagent.endedWorkflowRunId",
 ];
 
 fn matrix() -> String {
@@ -462,12 +468,26 @@ fn every_field_addition_is_still_in_the_vendored_bundle() {
         ("SchemaInfo", "compatibilityEpoch"),
         ("PrunedSubagent", "parentSubagentId"),
         ("PrunedSubagent", "subagentId"),
+        ("WorkflowChild", "modelId"),
+        ("ResumedPrunedSubagent", "parentSubagentId"),
+        ("ResumedPrunedSubagent", "subagentId"),
+        ("ResumedPrunedSubagent", "endedWorkflowRunId"),
     ] {
         assert!(
             has_property(defs, def, member),
             "{def}.{member} left the stable surface"
         );
     }
+}
+
+#[test]
+fn one_4_26_definitions_stay_in_the_vendored_bundle() {
+    let schema = schema();
+    let defs = schema.get("$defs").expect("$defs");
+    assert!(
+        defs.get("ResumedPrunedSubagent").is_some(),
+        "ResumedPrunedSubagent left the stable surface"
+    );
 }
 
 #[test]

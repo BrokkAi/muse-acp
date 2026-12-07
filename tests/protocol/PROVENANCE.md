@@ -1,28 +1,34 @@
 # Vendored Muse MSP conformance corpus
 
-- **Source:** <https://github.com/meta-models/muse-code-sdk>
-- **Stable bundle (`stable/`):** <https://github.com/meta-models/muse-code-sdk>
-  at `e6ef4a64473d9865d3dfb385688ec2caab09e5dc`'s `schema/msp/stable/`
-  (`manifest.json` and `msp.schema.json`, copied byte for byte), taken
-  2026-11-24. The bundle is byte-identical to the stable 1.4.25-R9361.1
-  build's own `muse schema generate-json-schema --out DIR` export. The
-  fingerprint recorded in `src/compat.rs`
-  (`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`)
-  is the one a live 1.4.25 handshake reports and the official
-  1.4.25-R9361.1 release manifest publishes as `msp_schema_fingerprint`, and
-  `SDK_SCHEMA_SHA256` there pins the bundle bytes it belongs to, so the
-  fingerprint classifies as tested. The bundle records its compatibility
-  epoch (`0`) at its root, which `SDK_COMPATIBILITY_EPOCH` pins. Muse 1.4.24
-  has no stable-schema change. Over 1.4.23, 1.4.25 adds the optional
-  `PrunedSubagent.parentSubagentId` and `PrunedSubagent.subagentId` members
-  and clarifies two field descriptions; methods, notifications, requests,
+- **Source:** <https://github.com/meta-models/muse-code-sdk> for the
+  transcript corpus, and the pinned `1.4.26-R9515.1` build for the stable
+  bundle.
+- **Stable bundle (`stable/`):** the `1.4.26-R9515.1` build's own
+  `muse schema generate-json-schema --out DIR` export (`manifest.json` and
+  `msp.schema.json`, copied byte for byte), taken 2026-12-07 from the canary
+  artifact whose SHA-256 is
+  `85f47f20c13472565b723d476ddb74bf04cca5ee92dce646d9ceb9187200b14f` and
+  whose release manifest publishes
+  `sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`
+  as `msp_schema_fingerprint`. That fingerprint is the one a live 1.4.26
+  handshake reports, and `SDK_SCHEMA_SHA256` there pins the bundle bytes it
+  belongs to, so the fingerprint classifies as tested. The bundle records its
+  compatibility epoch (`0`) at its root, which `SDK_COMPATIBILITY_EPOCH` pins.
+  The Muse SDK repository at `e6ef4a64473d9865d3dfb385688ec2caab09e5dc` still
+  publishes only the 1.4.25 surface; no 1.4.26 remirror exists yet, so this
+  bundle's source is the pinned canary build, not an SDK revision. Over 1.4.25,
+  1.4.26 adds the optional `WorkflowChild.modelId` member and the resume-side
+  `ResumedPrunedSubagent` definition with `endedWorkflowRunId`,
+  `parentSubagentId`, and `subagentId`; methods, notifications, requests,
   errors, capabilities, and requirements are unchanged. The
   `stable/manifest.json` bytes are unchanged. The previous stable bundle was
-  SDK `5fc95e5`'s (Muse 1.4.23), and before it SDK `649ca21`'s (Muse 1.4.20).
+  1.4.25 from SDK `e6ef4a6`, and before it SDK `5fc95e5` (Muse 1.4.23) and SDK
+  `649ca21` (Muse 1.4.20).
 - **Transcripts (`transcripts/`):** <https://github.com/meta-models/muse-code-sdk>
   at `e6ef4a64473d9865d3dfb385688ec2caab09e5dc`
   ("remirror: 1.4.25 from the internal source tree (tracked internally)",
-  2026-11-21), the same revision as the stable bundle. Only
+  2026-11-21), the 1.4.25 revision. The stable bundle has since moved ahead to
+  the 1.4.26 canary, so the two corpora now come from different sources. Only
   `schema/msp/transcripts/` was copied, without `schema/msp/msp.d.ts` or
   `schema/msp/experimental/`; the revision's `python/`, `clients/`, `rust/`,
   and `scripts/` trees are not vendored. No transcript scenario or recorded

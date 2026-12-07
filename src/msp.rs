@@ -116,6 +116,13 @@ impl HandshakeInfo {
         self.at_least(1, 4, 18)
     }
 
+    /// Experimental `session/compact.instructions` (Muse 1.4.26+): freeform
+    /// guidance for one manual compaction's summary. The adapter always opts
+    /// into `experimentalApi`, so the remaining gate is the host release.
+    pub fn supports_compact_instructions(&self) -> bool {
+        self.at_least(1, 4, 26)
+    }
+
     /// Host-computed `cost` and cache totals on cumulative token usage
     /// (Muse 1.4.2+).
     pub fn reports_session_cost(&self) -> bool {

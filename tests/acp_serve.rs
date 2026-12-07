@@ -6974,6 +6974,7 @@ fn explicit_skill_and_compact_spellings_are_still_submitted() {
         Duration::from_secs(15),
     );
     // `compact` is the adapter's own command, never a host catalog row.
+    // Before Muse 1.4.26 the text after it keeps the explicit-skill fallback.
     let _pid = c.prompt(&sid, "/compact now");
     c.wait_input(
         "\"type\": \"skill\", \"selector\": \"compact\", \"arguments\": \"now\"",
@@ -6981,6 +6982,61 @@ fn explicit_skill_and_compact_spellings_are_still_submitted() {
     );
     let _pid = c.prompt(&sid, "/compact ");
     c.wait_log("session/compact", Duration::from_secs(15));
+    c.finish();
+}
+
+#[test]
+fn compact_instructions_reach_a_1_4_26_host() {
+    let mut c = Client::spawn("quiet", &[("FAKE_SERVER_VERSION", "1.4.26")]);
+    let sid = c.new_session(2, "");
+    let commands = c.wait_for("available_commands_update", Duration::from_secs(15));
+    assert!(
+        commands.contains("\"name\":\"compact\"") && commands.contains("[<instructions>]"),
+        "a 1.4.26 host advertises the instructions hint: {commands}"
+    );
+    let pid = c.prompt(&sid, "/compact Focus on the API");
+    let frame = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+    assert!(frame.contains("\"result\""), "compact failed: {frame}");
+    c.wait_log("session/compact", Duration::from_secs(15));
+    c.wait_input(
+        "\"instructions\": \"Focus on the API\"",
+        Duration::from_secs(15),
+    );
+    let input = std::fs::read_to_string(format!("{}.input", c.fake_log)).expect("fake input");
+    assert!(
+        !input.contains("\"type\": \"skill\""),
+        "instructions must not be submitted as a skill: {input}"
+    );
+    let methods = std::fs::read_to_string(&c.fake_log).expect("fake log");
+    assert!(
+        !methods.lines().any(|line| line == "turn/start"),
+        "instructions must not start a model turn: {methods}"
+    );
+    c.finish();
+}
+
+#[test]
+fn plain_compact_on_1_4_26_carries_no_instructions() {
+    let mut c = Client::spawn("quiet", &[("FAKE_SERVER_VERSION", "1.4.26")]);
+    let sid = c.new_session(1, "");
+    let pid = c.prompt(&sid, "/compact");
+    let frame = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+    assert!(frame.contains("\"result\""), "compact failed: {frame}");
+    c.wait_log("session/compact", Duration::from_secs(15));
+    let input = std::fs::read_to_string(format!("{}.input", c.fake_log)).expect("fake input");
+    let compact = input
+        .lines()
+        .find(|line| {
+            line.contains("\"sessionId\"")
+                && line.contains("\"commandId\"")
+                && !line.contains("\"workspaceRoot\"")
+                && !line.contains("\"mcpServers\"")
+        })
+        .unwrap_or_else(|| panic!("no session/compact params in: {input}"));
+    assert!(
+        !compact.contains("\"instructions\""),
+        "plain /compact must carry no instructions: {compact}"
+    );
     c.finish();
 }
 
@@ -9098,15 +9154,15 @@ fn a_malformed_compatibility_epoch_reads_as_absent() {
 }
 
 #[test]
-fn sdk_manifest_fingerprint_is_the_1_4_25_surface() {
-    // The vendored stable bundle is SDK e6ef4a6's, and the official
-    // 1.4.25-R9361.1 release manifest publishes this digest.
+fn sdk_manifest_fingerprint_is_the_1_4_26_surface() {
+    // The vendored stable bundle is the 1.4.26-R9515.1 build's export, and
+    // that build's release manifest publishes this digest.
     let mut c = Client::spawn(
         "quiet",
         &[
             (
                 "FAKE_FINGERPRINT",
-                "sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa",
+                "sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54",
             ),
             ("FAKE_COMPATIBILITY_EPOCH", "0"),
         ],
@@ -9114,7 +9170,7 @@ fn sdk_manifest_fingerprint_is_the_1_4_25_surface() {
     c.initialize(1, "");
     c.wait_stderr("status=tested", Duration::from_secs(10));
     c.wait_stderr(
-        "validated against live host 1.4.25-R9361.1; the vendored SDK e6ef4a6 surface",
+        "validated against live host 1.4.26-R9515.1; the vendored 1.4.26 canary export",
         Duration::from_secs(10),
     );
     c.finish();
@@ -12073,7 +12129,7 @@ fn workflow_child_control_keys_the_current_attempt() {
     let frame = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
     assert!(
         frame.contains("\"code\":-32602")
-            && frame.contains("c1 (triage issue #1, started, attempt 1)"),
+            && frame.contains("c1 (triage issue #1, started, attempt 1, model muse-spark-1.3)"),
         "bare /workflow-child must list children: {frame}"
     );
     // An unknown child is a usage error, never a host call.

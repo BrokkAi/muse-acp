@@ -1766,7 +1766,8 @@ def on_turn_start(params):
             "entryId": "triage-batch", "scriptId": "triage@sha256:aa10",
             "triggerSource": "modelProposal",
             "children": [{"childId": "c1", "attempt": 1, "status": "started",
-                          "phase": "triage", "label": "triage issue #1"}]}})
+                          "phase": "triage", "label": "triage issue #1",
+                          "modelId": "muse-spark-1.3"}]}})
     elif SCENARIO == "hook_run":
         # A configured hook runs around the turn: the item opens, settles with
         # its durable outcome, and the inventory (hook/list) names the handler.
@@ -3222,7 +3223,8 @@ def result_for(method, msg):
                         "children": [{"childId": "c1",
                                       "attempt": WORKFLOW_CHILD_ATTEMPT[0],
                                       "status": "started", "phase": "triage",
-                                      "label": "triage issue #1"}]}})
+                                      "label": "triage issue #1",
+                                      "modelId": "muse-spark-1.3"}]}})
         return {"commandId": params.get("commandId", ""), "status": "accepted"}
     if method == "workflow/pause":
         params = msg.get("params", {})

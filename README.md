@@ -453,7 +453,9 @@ error the editor shows if Muse then refuses the profile says why.
   Each skill command carries the skill's name as `_meta.muse.title`: the name
   the skill declares in `SKILL.md` (`metadata.display-name`, Muse 1.4.8+), or
   Muse's display name when it declares none. Slash prompts such as `/plan`
-  use native skill turn parts; `/compact` invokes Muse's native compaction.
+  use native skill turn parts; `/compact` invokes Muse's native compaction,
+  and on Muse 1.4.26+ `/compact <instructions>` adds freeform guidance to that
+  compaction's summary.
 - **Goals** — `/goal <objective>` sets the session goal, `/goal edit
   <objective>` replaces it, and `/goal pause`, `/goal resume`, `/goal clear`
   manage it, mapping onto the host `goal/*` methods. When a command starts a
@@ -476,7 +478,8 @@ error the editor shows if Muse then refuses the profile says why.
 - **Workflow children** — workflow cards list each child with its id, and
   `/workflow-child skip <childId>` or `/workflow-child retry <childId>` controls
   one child of a running workflow through the host's `workflow/childControl`.
-  A bare `/workflow-child` lists the children you can control.
+  A bare `/workflow-child` lists the children you can control, including the
+  child's model when the host reports one (Muse 1.4.26+).
 - **Workflow runs** — `/workflow pause [<runId>]` and
   `/workflow resume [<runId>]` pause and resume a live run through the host's
   `workflow/pause` and `workflow/resume`. A single live run may be implied; a
@@ -531,7 +534,10 @@ error the editor shows if Muse then refuses the profile says why.
   video store through Muse's chunked `media/upload` and submitted as a `video`
   turn part; the receipt is threaded into the turn. Audio is rejected, because
   Muse's input type is closed to `text`, `image`, `skill`, and `video`.
-- **Context compaction** — `/compact` drives Muse's native compaction. ACP v2
+- **Context compaction** — `/compact [<instructions>]` drives Muse's native
+  compaction; Muse 1.4.26+ adds the trimmed instructions to the summarizer's
+  prompt for that one compaction, while older hosts keep the previous
+  explicit-skill fallback for text after the command. ACP v2
   receives standard `compaction_update`; ACP v1 receives it only after
   advertising `clientCapabilities.session.compaction`. Older v1 clients get a
   think-kind tool card fallback. Host token and outcome provenance rides
@@ -963,18 +969,22 @@ compatibility table, and reports whether the configured Muse CLI can be invoked
 (`cli-ready` or `cli-unready`). It exits `0` even when Muse is not installed, so
 you can collect output on a machine that is still being set up.
 
-The current vendored surface is Muse 1.4.25
-(`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`,
-compatibility epoch 0), taken from Muse SDK revision `e6ef4a6`, which is
-byte-identical to the 1.4.25 build's own schema export. A real
-`1.4.25-R9361.1` handshake reports the pinned fingerprint, and the 1.4.25
-Linux, macOS, and Windows artifacts are pinned in the nightly matrix. The
-nightly live-host support floor is Muse 1.4.11: 1.4.11 through 1.4.15, 1.4.18,
-1.4.20, 1.4.23, and 1.4.25 run on Linux x86-64 and Windows x64, and the newest
-build runs on macOS arm64. Muse 1.4.16, 1.4.17, 1.4.19, 1.4.21, 1.4.22, and
-1.4.24 remain unvalidated, so the adapter logs their fingerprints as `unknown`
-and still runs. Older fingerprints remain recorded as historical compatibility
-evidence but are no longer downloaded for every nightly run.
+The current vendored surface is the Muse 1.4.26 canary
+(`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`,
+compatibility epoch 0), taken from the `1.4.26-R9515.1` build's own
+`muse schema generate-json-schema` export; the release manifest publishes the
+same fingerprint. Muse's stable channel still serves 1.4.25, so 1.4.26 is
+labeled a canary preview until it is promoted. The previous vendored surface,
+Muse 1.4.25 from SDK revision `e6ef4a6`
+(`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`),
+remains recorded as tested. The 1.4.25 and 1.4.26 Linux and Windows artifacts
+are pinned in the nightly matrix, and the newest build runs on macOS arm64.
+The nightly live-host support floor is Muse 1.4.11: 1.4.11 through 1.4.15,
+1.4.18, 1.4.20, 1.4.23, 1.4.25, and 1.4.26 run there. Muse 1.4.16, 1.4.17,
+1.4.19, 1.4.21, 1.4.22, and 1.4.24 remain unvalidated, so the adapter logs
+their fingerprints as `unknown` and still runs. Older fingerprints remain
+recorded as historical compatibility evidence but are no longer downloaded for
+every nightly run.
 
 Muse 1.4.23 and later also report a compatibility epoch, which the
 `schema-compat` line logs as `compatibility_epoch=`. A newer Muse whose
