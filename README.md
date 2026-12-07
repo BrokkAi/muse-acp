@@ -500,7 +500,9 @@ error the editor shows if Muse then refuses the profile says why.
   as agent text, and Stop sends `recap/cancel` instead of waiting it out.
 - **Skills** — `/skill-activation <selector> on|userInvocableOnly|off
   [user|project|bundled|plugin]` writes one skill's activation through the
-  host's `skill/setActivation` (the scope defaults to `user`), and
+  host's `skill/setActivation` (the scope defaults to `user`; a plugin skill
+  accepts its catalog shortcut in the `plugin` scope and is named with the
+  host's canonical `plugin:<pluginId>:<skillId>` selector on the wire), and
   `/skill-import <claude|codex> [dry-run] [force]` imports foreign skills
   through `skill/import` and reports the host's receipt. The command catalog
   refreshes through `skill/changed` after either write.

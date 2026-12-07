@@ -33,6 +33,11 @@
 - Show a running workflow child's model in the `/workflow-child` listing when
   it reports one (Muse 1.4.26+). Control still keys on the run, child, and
   attempt.
+- `/skill-activation ... plugin` now names a plugin skill with the host's
+  canonical `plugin:<pluginId>:<skillId>` selector. Muse 1.4.25 ships plugin
+  skills whose catalog shortcuts (bare and `<pluginId>:<skillId>`) do not
+  resolve for `skill/setActivation`, so activating one from the command
+  palette failed with `skillNotFound`; bundled and user skills are unchanged.
 
 ## 0.27.0
 

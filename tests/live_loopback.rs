@@ -2604,6 +2604,17 @@ fn skill_activation_reaches_a_real_host() {
         return;
     }
     let host = Host::start(json!({"hello": {"text": "hello"}}), None);
+    // A user skill gives the write a deterministic target. Stock Muse builds
+    // also list bundled and plugin skills, and a plugin's catalog shortcut is
+    // not necessarily the selector its `skill/setActivation` resolves.
+    let skill_id = "loopback-activation";
+    let skill = host.dir.join("config/muse/skills").join(skill_id);
+    std::fs::create_dir_all(&skill).expect("create the activation skill directory");
+    std::fs::write(
+        skill.join("SKILL.md"),
+        format!("---\nname: {skill_id}\ndescription: Loopback activation skill\n---\nSay hello.\n"),
+    )
+    .expect("write the activation skill");
     let adapter = Adapter::launch(&host);
     let (release, _) = adapter_host_release(&adapter);
     let Some(mut adapter) = require_release(adapter, release, (1, 4, 4), test) else {
@@ -2614,51 +2625,48 @@ fn skill_activation_reaches_a_real_host() {
         frame["method"] == "session/update"
             && frame["params"]["update"]["sessionUpdate"] == "available_commands_update"
     });
-    let local = [
-        "compact",
-        "cua",
-        "feedback",
-        "goal",
-        "plugin",
-        "recap",
-        "rename",
-        "skill-activation",
-        "skill-import",
-        "workflow",
-        "workflow-child",
-    ];
-    let skill = commands["params"]["update"]["availableCommands"]
+    let available = commands["params"]["update"]["availableCommands"]
         .as_array()
-        .expect("commands")
+        .expect("commands");
+    assert!(
+        available.iter().any(|command| command["name"] == skill_id),
+        "the user skill is in the catalog: {commands}"
+    );
+    // The write must carry the row's own scope. The user skill lives under
+    // the throwaway config root, so `user` is the scope the host accepts.
+    let id = adapter.request(
+        "session/prompt",
+        json!({"sessionId": session, "prompt": [{
+            "type": "text",
+            "text": format!("/skill-activation {skill_id} userInvocableOnly user"),
+        }]}),
+    );
+    let response = adapter.response(id);
+    assert!(
+        response.get("result").is_some(),
+        "the user-scope activation write was refused: {response}"
+    );
+
+    // Muse 1.4.25+ ships plugin skills. When one is listed, a plugin-scope
+    // write through its catalog shortcut must reach the host too; the adapter
+    // names the canonical `plugin:<pluginId>:<skillId>` selector for it.
+    if available
         .iter()
-        .filter_map(|command| command["name"].as_str())
-        .find(|name| !local.contains(name))
-        .unwrap_or_else(|| panic!("a host skill in {commands}"))
-        .to_string();
-    // The write must carry the row's own scope: a throwaway host's skills are
-    // bundled, and the host refuses to record one against another scope. Try
-    // the closed vocabulary and require at least one accepted write.
-    let mut accepted = None;
-    let mut refusals = Vec::new();
-    for scope in ["bundled", "user", "plugin", "project"] {
+        .any(|command| command["name"] == "3d-asset-generation")
+    {
         let id = adapter.request(
             "session/prompt",
             json!({"sessionId": session, "prompt": [{
                 "type": "text",
-                "text": format!("/skill-activation {skill} userInvocableOnly {scope}"),
+                "text": "/skill-activation 3d-asset-generation userInvocableOnly plugin",
             }]}),
         );
         let response = adapter.response(id);
-        if response.get("result").is_some() {
-            accepted = Some(scope);
-            break;
-        }
-        refusals.push(response);
+        assert!(
+            response.get("result").is_some(),
+            "the plugin-scope activation write was refused: {response}"
+        );
     }
-    assert!(
-        accepted.is_some(),
-        "no scope accepted the activation write: {refusals:?}"
-    );
     adapter.finish();
 }
 
