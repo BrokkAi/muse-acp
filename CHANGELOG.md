@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Deliver an AIR child's terminal state before announcing its rerun
+  generation. The child transcript reader now holds the session lock while it
+  writes the held terminal state, so a rerun folded on the routing thread
+  cannot overtake that write (#500).
 - Refresh the dependency lock. The ACP Rust SDK stays at
   `agent-client-protocol` 5.6.1 (schema 1.22.0), the newest published version;
   `serde_json` moves to 1.0.157 and the transitive tree follows, including

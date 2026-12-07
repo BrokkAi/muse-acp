@@ -1014,6 +1014,25 @@ fn send_session_projection(
     }
 }
 
+/// Send fold output while the caller holds the sessions lock. Keeping the lock
+/// across the write orders this output against another thread that folds and
+/// sends under the same lock: the reader's held subagent terminal state cannot
+/// be overtaken by a later generation's spawn.
+fn send_fold_output_locked(
+    stdout: &StdoutShared,
+    map: &mut HashMap<String, AcpSession>,
+    acp_sid: &str,
+    out: Vec<out::Note>,
+) {
+    let Some(s) = map.get_mut(acp_sid) else {
+        for note in out {
+            acp::send_note(stdout, note);
+        }
+        return;
+    };
+    acp::send_fold_lines(stdout, s, out);
+}
+
 /// Send fold output through the session's complete Muse metadata snapshot.
 fn send_fold_output(
     stdout: &StdoutShared,
@@ -1022,14 +1041,7 @@ fn send_fold_output(
     out: Vec<out::Note>,
 ) {
     let mut map = sessions.lock().unwrap_or_else(|p| p.into_inner());
-    let Some(s) = map.get_mut(acp_sid) else {
-        drop(map);
-        for note in out {
-            acp::send_note(stdout, note);
-        }
-        return;
-    };
-    acp::send_fold_lines(stdout, s, out);
+    send_fold_output_locked(stdout, &mut map, acp_sid, out);
 }
 
 /// Return the request classes worth asking `approval/listPending` for. A
@@ -11660,7 +11672,7 @@ fn drill_down_subagent_child(
             ));
         }
         let mut out = Vec::new();
-        let mut held = None;
+        let mut replayed = false;
         {
             let mut map = sessions.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(s) = map.get_mut(&acp_sid) {
@@ -11681,14 +11693,22 @@ fn drill_down_subagent_child(
                     ));
                     out.clear();
                 }
-                held = terminal;
+                replayed = read.is_ok() && !out.is_empty();
+                if let Some(terminal) = terminal {
+                    out.push(terminal);
+                }
+                // Write before releasing the lock. The rerun path on the
+                // routing thread takes the same lock before it announces the
+                // next generation, so the held terminal state above cannot be
+                // overtaken by that announcement (#500).
+                if !out.is_empty() {
+                    send_fold_output_locked(&stdout, &mut map, &target, out);
+                }
             }
         }
-        if read.is_ok() && !out.is_empty() {
+        if replayed {
             log(&format!("subagent child {target} transcript replayed"));
         }
-        out.extend(held);
-        send_fold_output(&stdout, &sessions, &target, out);
     });
 }
 
