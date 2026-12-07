@@ -13946,6 +13946,71 @@ fn an_air_child_that_runs_again_is_a_new_generation() {
 }
 
 #[test]
+fn a_rerun_generation_waits_for_the_ended_generation_to_settle() {
+    // #500: the transcript read and the rerun fold run on different threads.
+    // A large transcript keeps the reader writing after it has taken the held
+    // terminal state, and the delayed rerun makes that window deterministic:
+    // the new generation must still be announced only after the ended one's
+    // terminal state reaches the client.
+    let mut c = Client::spawn(
+        "subagent_result_ready",
+        &[
+            ("FAKE_CAPS", "subagents"),
+            ("FAKE_SUBAGENT_RERUN", "1"),
+            ("FAKE_SUBAGENT_RERUN_FAILS", "1"),
+            ("FAKE_SUBAGENT_RERUN_AFTER_READ", "1"),
+            ("FAKE_RERUN_AFTER_READ_DELAY_MS", "5"),
+            ("FAKE_SUBAGENT_READ_BULK", "8000"),
+        ],
+    );
+    let sid = c.new_session(1, r#","clientCapabilities":{"_meta":{"jetbrains":{"air":{"version":1,"capabilities":["nativeSubagentSessions"]}}}}"#);
+    let pid = c.prompt(&sid, "delegate three");
+    c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+    c.wait_for_all(
+        &["child-sess-ready-c", "\"state\":\"failed\""],
+        Duration::from_secs(15),
+    );
+    c.wait_for_all(
+        &[
+            "\"subagentSessionId\":\"child-sess-ready-a:generation:2\"",
+            "\"state\":\"failed\"",
+        ],
+        Duration::from_secs(15),
+    );
+    let frames = c.frames.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    let updates: Vec<serde_json::Value> = frames
+        .iter()
+        .filter_map(|f| serde_json::from_str::<serde_json::Value>(f).ok())
+        .map(|f| f["params"]["update"].clone())
+        .filter(|u| {
+            u["subagentSessionId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("child-sess-ready-a"))
+        })
+        .map(|u| {
+            serde_json::json!({
+                "sessionUpdate": u["sessionUpdate"],
+                "subagentSessionId": u["subagentSessionId"],
+                "state": u["state"],
+            })
+        })
+        .collect();
+    let generation = "child-sess-ready-a:generation:2";
+    assert_eq!(
+        updates,
+        [
+            serde_json::json!({"sessionUpdate": "subagent_spawned", "subagentSessionId": "child-sess-ready-a", "state": null}),
+            serde_json::json!({"sessionUpdate": "subagent_state_update", "subagentSessionId": "child-sess-ready-a", "state": "completed"}),
+            serde_json::json!({"sessionUpdate": "subagent_spawned", "subagentSessionId": generation, "state": null}),
+            serde_json::json!({"sessionUpdate": "subagent_state_update", "subagentSessionId": generation, "state": "failed"}),
+        ],
+        "{updates:#?}"
+    );
+    drop(frames);
+    c.finish();
+}
+
+#[test]
 fn native_subagent_result_ready_settles_the_child_once() {
     // #430: a child that reaches resultReady holds its result while its item
     // stays in progress, and nothing obliges the owner to read or close it.

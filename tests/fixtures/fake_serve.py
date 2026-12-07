@@ -307,6 +307,10 @@ DRIVE_TAKEN = [SCENARIO in ("drive_taken", "drive_busy")]
 # FAKE_DRIVE_LOST_AFTER_TURN=1: another client takes the drive once the first
 # turn is admitted.
 DRIVE_LOST_AFTER_TURN = [os.environ.get("FAKE_DRIVE_LOST_AFTER_TURN") == "1"]
+# FAKE_SUBAGENT_RERUN_AFTER_READ=1: hold the rerun item until the host has
+# answered `session/read` for the child, so the test controls whether the rerun
+# lands before or during the transcript replay.
+PENDING_RERUN = [None]
 DRIVE_HANDOVER = (SCENARIO in ("drive_taken", "drive_busy")
                   or DRIVE_LOST_AFTER_TURN[0])
 USAGE_READS = [0]
@@ -1693,15 +1697,20 @@ def on_turn_start(params):
                 "result": result}})
             if n == "a" and os.environ.get("FAKE_SUBAGENT_RERUN") == "1":
                 # The owner messages the settled child again: it runs, then
-                # holds a new result.
-                notify("item/updated", {**base, "item": {
-                    **item, "revision": 5, "controlStatus": "running"}})
+                # holds a new result. A test can hold the rerun until the
+                # child transcript read has been answered, so the rerun can
+                # land while that read is replaying its transcript.
                 rerun = result
                 if os.environ.get("FAKE_SUBAGENT_RERUN_FAILS") == "1":
                     rerun = {**result, "errorKind": "provider_error"}
-                notify("item/updated", {**base, "item": {
-                    **item, "revision": 6, "controlStatus": "resultReady",
-                    "result": rerun}})
+                if os.environ.get("FAKE_SUBAGENT_RERUN_AFTER_READ") == "1":
+                    PENDING_RERUN[0] = (dict(base), dict(item), rerun)
+                else:
+                    notify("item/updated", {**base, "item": {
+                        **item, "revision": 5, "controlStatus": "running"}})
+                    notify("item/updated", {**base, "item": {
+                        **item, "revision": 6, "controlStatus": "resultReady",
+                        "result": rerun}})
             if n != "a":
                 notify("item/completed", {**base, "item": {
                     **item, "revision": 5, "controlStatus": "closed",
@@ -2796,6 +2805,14 @@ def result_for(method, msg):
              "commandText": "git status", "turnId": None,
              "status": "completed"},
         ]
+        # A large child transcript keeps the reader busy long enough for the
+        # rerun to arrive while it is writing, the window the ordering test
+        # needs.
+        bulk = os.environ.get("FAKE_SUBAGENT_READ_BULK")
+        if bulk and read_params.get("sessionId") == "child-sess-ready-a":
+            items += [{"itemId": f"bulk-{n}", "kind": "agentMessage",
+                       "status": "completed", "text": "x" * 1024}
+                      for n in range(int(bulk))]
         return {"session": session_obj(read_params.get("sessionId")),
                 "history": {"mode": "inline", "items": items,
                             "snapshot": None},
@@ -3850,6 +3867,22 @@ def main():
                     continue
                 send({"jsonrpc": "2.0", "id": ident,
                       "result": result_for(method, msg)})
+                if method == "session/read" and PENDING_RERUN[0]:
+                    base_p, item_p, rerun_p = PENDING_RERUN[0]
+                    if ((msg.get("params") or {}).get("sessionId")
+                            == item_p.get("childSessionId")):
+                        PENDING_RERUN[0] = None
+                        delay = os.environ.get(
+                            "FAKE_RERUN_AFTER_READ_DELAY_MS")
+                        if delay:
+                            time.sleep(int(delay) / 1000.0)
+                        notify("item/updated", {**base_p, "item": {
+                            **item_p, "revision": 5,
+                            "controlStatus": "running"}})
+                        notify("item/updated", {**base_p, "item": {
+                            **item_p, "revision": 6,
+                            "controlStatus": "resultReady",
+                            "result": rerun_p}})
                 if method == "turn/start" and DRIVE_LOST_AFTER_TURN[0]:
                     # The turn was admitted; another client then takes the
                     # drive while it runs.
