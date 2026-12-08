@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0
 
 - Invalidate a session's editor bridge token when the ACP session closes or is
   deleted, so a token exposed through a Muse session log no longer works after
