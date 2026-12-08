@@ -9154,15 +9154,16 @@ fn a_malformed_compatibility_epoch_reads_as_absent() {
 }
 
 #[test]
-fn sdk_manifest_fingerprint_is_the_1_4_26_surface() {
-    // The vendored stable bundle is the 1.4.26-R9515.1 build's export, and
-    // that build's release manifest publishes this digest.
+fn sdk_manifest_fingerprint_is_the_1_4_28_surface() {
+    // The vendored stable bundle is SDK 98e9647's, byte-identical to the
+    // 1.4.28-R10562.1 build's export, and that build's release manifest
+    // publishes this digest.
     let mut c = Client::spawn(
         "quiet",
         &[
             (
                 "FAKE_FINGERPRINT",
-                "sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54",
+                "sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5",
             ),
             ("FAKE_COMPATIBILITY_EPOCH", "0"),
         ],
@@ -9170,7 +9171,25 @@ fn sdk_manifest_fingerprint_is_the_1_4_26_surface() {
     c.initialize(1, "");
     c.wait_stderr("status=tested", Duration::from_secs(10));
     c.wait_stderr(
-        "validated against live host 1.4.26-R9515.1; the vendored 1.4.26 canary export",
+        "validated against live host 1.4.28-R10562.1; the vendored SDK 98e9647 surface",
+        Duration::from_secs(10),
+    );
+    c.finish();
+}
+
+#[test]
+fn the_1_4_26_fingerprint_stays_tested() {
+    let mut c = Client::spawn(
+        "quiet",
+        &[(
+            "FAKE_FINGERPRINT",
+            "sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54",
+        )],
+    );
+    c.initialize(1, "");
+    c.wait_stderr("status=tested", Duration::from_secs(10));
+    c.wait_stderr(
+        "validated against live host 1.4.26-R9515.1; the previously vendored 1.4.26 canary export",
         Duration::from_secs(10),
     );
     c.finish();
@@ -9347,6 +9366,12 @@ fn host_sandbox_facts_are_logged_without_inventing_a_reason() {
             "unavailable",
             "bubblewrapUnavailable",
             "availability=unavailable reason=bubblewrapUnavailable",
+            true,
+        ),
+        (
+            "unavailable",
+            "setupRequired",
+            "availability=unavailable reason=setupRequired",
             true,
         ),
         (

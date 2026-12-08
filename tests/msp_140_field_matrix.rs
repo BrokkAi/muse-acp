@@ -15,7 +15,9 @@
 //! additions, the 1.4.20 re-pin's clear flag, and the 1.4.23 re-pin's
 //! browser notices, before-anchor, and compatibility epoch, the 1.4.25
 //! re-pin's pruned-child identity fields, and the 1.4.26 re-pin's
-//! workflow-child model and resume-side pruned-child facts, join the same
+//! workflow-child model and resume-side pruned-child facts, and the 1.4.28
+//! re-pin's release cause, image output ref, skill aliases, refusal usage,
+//! `setupRequired` sandbox reason, and `package` plugin source, join the same
 //! matrix),
 //! whether it earns an ACP mapping or an explicit "Intentionally ignored"
 //! disposition. This test keeps that matrix
@@ -162,6 +164,12 @@ const ADDITIONS: &[&str] = &[
     "ResumedPrunedSubagent.parentSubagentId",
     "ResumedPrunedSubagent.subagentId",
     "ResumedPrunedSubagent.endedWorkflowRunId",
+    "Item.releaseCause",
+    "ModelVisibleContent.outputRef",
+    "SkillCatalogEntry.aliases",
+    "SessionTokenUsageParams.refusal",
+    "SandboxUnavailableReason.setupRequired",
+    "PluginSource.package",
 ];
 
 fn matrix() -> String {
@@ -472,12 +480,42 @@ fn every_field_addition_is_still_in_the_vendored_bundle() {
         ("ResumedPrunedSubagent", "parentSubagentId"),
         ("ResumedPrunedSubagent", "subagentId"),
         ("ResumedPrunedSubagent", "endedWorkflowRunId"),
+        ("Item", "releaseCause"),
+        ("ModelVisibleContent", "outputRef"),
+        ("SkillCatalogEntry", "aliases"),
+        ("SessionTokenUsageParams", "refusal"),
     ] {
         assert!(
             has_property(defs, def, member),
             "{def}.{member} left the stable surface"
         );
     }
+}
+
+#[test]
+fn one_4_28_vocabulary_stays_in_the_vendored_bundle() {
+    let schema = schema();
+    let defs = schema.get("$defs").expect("$defs");
+    let enum_has = |def: &str, value: &str| {
+        defs.get(def)
+            .and_then(|d| d.get("enum"))
+            .and_then(|e| e.as_array())
+            .is_some_and(|values| values.iter().any(|v| v == value))
+    };
+    for (def, value) in [
+        ("SandboxUnavailableReason", "setupRequired"),
+        ("PluginSource", "package"),
+        ("ReleaseCause", "automaticYield"),
+    ] {
+        assert!(
+            enum_has(def, value),
+            "{def}.{value} left the stable surface"
+        );
+    }
+    assert!(
+        defs.get("TokenUsageRefusal").is_some(),
+        "TokenUsageRefusal left the stable surface"
+    );
 }
 
 #[test]

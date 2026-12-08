@@ -18,17 +18,24 @@
   writes the held terminal state, so a rerun folded on the routing thread
   cannot overtake that write (#500).
 - Refresh the dependency lock. The ACP Rust SDK stays at
-  `agent-client-protocol` 5.6.1 (schema 1.22.0), the newest published version;
-  `serde_json` moves to 1.0.157 and the transitive tree follows, including
+  `agent-client-protocol` 5.6.1 (schema 1.22.0), which this release keeps even
+  though 5.7.0 is now published; `serde_json` moves to 1.0.157 and the transitive tree follows, including
   `serde_with` 3.25 and the `jiff` 1.x line. No source change comes from the
   dependency move.
-- Adopt the Muse 1.4.26 canary stable surface. The vendored bundle and
-  compatibility table move to the `1.4.26-R9515.1` build's own export
-  (`sha256:8f406102...` at compatibility epoch 0), which adds the optional
-  `WorkflowChild.modelId` and the resume-side `ResumedPrunedSubagent` facts.
-  The 1.4.25 fingerprint stays tested. 1.4.26 joins the Linux, Windows x64, and
-  macOS arm64 nightly matrix while 1.4.25 remains the stable-channel baseline
-  until Muse promotes it.
+- Adopt the Muse 1.4.28 stable surface (`1.4.28-R10562.1`, the stable
+  channel's build). The vendored bundle and transcript corpus move to SDK
+  `98e9647`, whose bundle is byte-identical to the build's own export
+  (`sha256:ae5eb5f0...` at compatibility epoch 0). Over 1.4.26 it adds only
+  optional stable members and vocabulary: `Item.releaseCause`,
+  `ModelVisibleContent.outputRef`, `SkillCatalogEntry.aliases`,
+  `SessionTokenUsageParams.refusal`, the `package` plugin source, and the
+  `setupRequired` sandbox reason. Each has a field-matrix disposition; the
+  adapter now logs `reason=setupRequired` on the `host-sandbox` line and in its
+  warning instead of `unknown`. The 1.4.26 canary (`sha256:8f406102...`) and
+  1.4.25 fingerprints stay tested, and 1.4.28 joins the Linux and Windows x64
+  nightly matrix and is the macOS arm64 build. Muse 1.4.27 has no pinned
+  build and stays unclassified. The nightly support floor is still Muse
+  1.4.11.
 - On Muse 1.4.26+, `/compact <instructions>` sends the trimmed text as
   `session/compact.instructions`, so the editor user can guide that one
   compaction's summary. A bare `/compact` is unchanged, the command palette

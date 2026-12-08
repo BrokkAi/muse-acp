@@ -851,6 +851,7 @@ fn the_host_sandbox_facts_are_recorded_from_a_real_handshake() {
                     [
                         "userNamespacesDenied",
                         "bubblewrapUnavailable",
+                        "setupRequired",
                         "unknown",
                         "none"
                     ]
@@ -2503,8 +2504,13 @@ fn plugin_inventory_and_typed_refusals_reach_a_real_host() {
         let error = &response["error"];
         assert!(
             (error["code"] == json!(-32035) && error["data"]["kind"] == json!("pluginNotFound"))
+                // The gate's name is the host's (`pluginMutations` through
+                // Muse 1.4.26, `tui_plugins` on 1.4.28); the adapter forwards
+                // whichever one it reports.
                 || (error["code"] == json!(-32601)
-                    && error["data"]["gate"] == json!("pluginMutations"))
+                    && error["data"]["gate"]
+                        .as_str()
+                        .is_some_and(|gate| !gate.is_empty()))
                 || (error["code"] == json!(-32603)
                     && error["message"]
                         .as_str()

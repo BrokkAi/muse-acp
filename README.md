@@ -979,22 +979,23 @@ compatibility table, and reports whether the configured Muse CLI can be invoked
 (`cli-ready` or `cli-unready`). It exits `0` even when Muse is not installed, so
 you can collect output on a machine that is still being set up.
 
-The current vendored surface is the Muse 1.4.26 canary
-(`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`,
-compatibility epoch 0), taken from the `1.4.26-R9515.1` build's own
-`muse schema generate-json-schema` export; the release manifest publishes the
-same fingerprint. Muse's stable channel still serves 1.4.25, so 1.4.26 is
-labeled a canary preview until it is promoted. The previous vendored surface,
-Muse 1.4.25 from SDK revision `e6ef4a6`
+The current vendored surface is Muse 1.4.28
+(`sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`,
+compatibility epoch 0), from Muse SDK revision `98e9647`, byte-identical to the
+stable `1.4.28-R10562.1` build's own `muse schema generate-json-schema`
+export; the release manifest publishes the same fingerprint. The previous
+vendored surfaces, Muse 1.4.26 (the `1.4.26-R9515.1` canary,
+`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`)
+and Muse 1.4.25
 (`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`),
-remains recorded as tested. The 1.4.25 and 1.4.26 Linux and Windows artifacts
-are pinned in the nightly matrix, and the newest build runs on macOS arm64.
-The nightly live-host support floor is Muse 1.4.11: 1.4.11 through 1.4.15,
-1.4.18, 1.4.20, 1.4.23, 1.4.25, and 1.4.26 run there. Muse 1.4.16, 1.4.17,
-1.4.19, 1.4.21, 1.4.22, and 1.4.24 remain unvalidated, so the adapter logs
-their fingerprints as `unknown` and still runs. Older fingerprints remain
-recorded as historical compatibility evidence but are no longer downloaded for
-every nightly run.
+remain recorded as tested. The 1.4.25, 1.4.26, and 1.4.28 Linux and Windows
+artifacts are pinned in the nightly matrix, and the newest build runs on macOS
+arm64. The nightly live-host support floor is Muse 1.4.11: 1.4.11 through
+1.4.15, 1.4.18, 1.4.20, 1.4.23, 1.4.25, 1.4.26, and 1.4.28 run there. Muse
+1.4.16, 1.4.17, 1.4.19, 1.4.21, 1.4.22, 1.4.24, and 1.4.27 remain
+unvalidated, so the adapter logs their fingerprints as `unknown` and still
+runs. Older fingerprints remain recorded as historical compatibility evidence
+but are no longer downloaded for every nightly run.
 
 Muse 1.4.23 and later also report a compatibility epoch, which the
 `schema-compat` line logs as `compatibility_epoch=`. A newer Muse whose
@@ -1009,8 +1010,8 @@ reported by Muse 1.4.7+ on `initialize`:
 `host-sandbox server=<host> availability=available|unavailable|unknown
 reason=<reason>|none`. `unknown` means the host did not say (Muse before 1.4.7)
 or sent a value the adapter does not recognize. A reason appears only when the
-host reports `unavailable` and names one (`userNamespacesDenied` or
-`bubblewrapUnavailable`); the adapter never infers it. An `unavailable` host
+host reports `unavailable` and names one (`userNamespacesDenied`,
+`bubblewrapUnavailable`, or, on Muse 1.4.28+, `setupRequired`); the adapter never infers it. An `unavailable` host
 also logs a warning, but nothing is blocked. `--support` runs one
 `initialize` handshake with `muse serve` to report the same facts as
 `support-host-sandbox`, and `--selftest`, which never starts `muse serve`,
