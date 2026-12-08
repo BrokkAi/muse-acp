@@ -179,6 +179,7 @@ impl HandshakeInfo {
         match self.sandbox_unavailable_reason.as_deref()? {
             "userNamespacesDenied" => Some("userNamespacesDenied"),
             "bubblewrapUnavailable" => Some("bubblewrapUnavailable"),
+            "setupRequired" => Some("setupRequired"),
             _ => Some("unknown"),
         }
     }
@@ -1914,6 +1915,13 @@ mod durability_tests {
                 Some("bubblewrapUnavailable"),
                 "unavailable",
                 Some("bubblewrapUnavailable"),
+                true,
+            ),
+            (
+                Some("unavailable"),
+                Some("setupRequired"),
+                "unavailable",
+                Some("setupRequired"),
                 true,
             ),
             // No reason sent: none is inferred.

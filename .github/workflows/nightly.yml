@@ -92,6 +92,10 @@ jobs:
             runner: ubuntu-24.04
             file: muse-x86-linux
             sha256: 85f47f20c13472565b723d476ddb74bf04cca5ee92dce646d9ceb9187200b14f
+          - version: 1.4.28-R10562.1
+            runner: ubuntu-24.04
+            file: muse-x86-linux
+            sha256: 987080744b3928c3dd9b6ad1165632991b089c044609af7daec1efcd303d4202
           # macOS arm64 runs only the newest pin, in the `macos` job below.
           # Windows x64 legs cover the workspace-root flows on each supported
           # pinned build: multi-root `session/start`, and the sticky
@@ -146,6 +150,11 @@ jobs:
             runner: windows-2025
             file: muse-x86-windows.exe
             sha256: db87fdd6a8a95843ac0a2ff77ff9890ae964c422946f6b0bfebd75a438376d29
+            tests: workspace-roots
+          - version: 1.4.28-R10562.1
+            runner: windows-2025
+            file: muse-x86-windows.exe
+            sha256: 9f136c24a4613b672e414282f0414cdd9ac373f13fb4cf66f020370fb3611330
             tests: workspace-roots
     runs-on: ${{ matrix.muse.runner }}
     timeout-minutes: 20
@@ -268,9 +277,9 @@ jobs:
       - name: Install the pinned Muse build
         if: ${{ !cancelled() }}
         env:
-          MUSE_VERSION: 1.4.26-R9515.1
+          MUSE_VERSION: 1.4.28-R10562.1
           MUSE_FILE: muse-aarch64-macos
-          MUSE_SHA256: 4afff3a55998749e629da9ebc9d8cb80fc84b4019fd864dc7aebfc7667064424
+          MUSE_SHA256: b1d3a4032de4adceb19e247e1a423d1c4b0edaf425b1627333413382411a956e
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/muse"

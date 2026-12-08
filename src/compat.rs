@@ -231,7 +231,7 @@ pub const HOST_1418_FINGERPRINT: &str =
 /// Over 1.4.18 the only change is the optional `SessionStartParams.clear`
 /// flag; every table and every other definition is unchanged. The 1.4.19
 /// surface is unclassified: no build of it was available to validate. The
-/// vendored corpus has since moved to the 1.4.26 surface.
+/// vendored corpus has since moved to the 1.4.28 surface.
 pub const HOST_1420_FINGERPRINT: &str =
     "sha256:283b1b125dcc9172928fb5d6711a92a353796d030a7c186988ed527a13cf07f0";
 
@@ -247,7 +247,7 @@ pub const HOST_1420_FINGERPRINT: &str =
 /// root. The method, notification, request, error, and capability tables are
 /// unchanged. The 1.4.21 and 1.4.22 surfaces are unclassified: no build of
 /// either was available to validate. The vendored corpus has since moved to
-/// the 1.4.26 surface.
+/// the 1.4.28 surface.
 pub const HOST_1423_FINGERPRINT: &str =
     "sha256:b7fb9137267aa35c92424df37a5ac56287006a0e546b197bf0930d593fecbdb1";
 
@@ -259,29 +259,43 @@ pub const HOST_1423_FINGERPRINT: &str =
 /// `PrunedSubagent.parentSubagentId` and `PrunedSubagent.subagentId` members
 /// and clarifies two field descriptions, with methods, notifications,
 /// requests, errors, capabilities, and requirements unchanged. The vendored
-/// corpus has since moved to the 1.4.26 surface.
+/// corpus has since moved to the 1.4.28 surface.
 pub const HOST_1425_FINGERPRINT: &str =
     "sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa";
 
-/// Stable-surface fingerprint of the Muse 1.4.26 surface (schema version 1).
-/// Muse's stable channel still serves 1.4.25; 1.4.26-R9515.1 exists on the
-/// canary channel, and this adapter pins that build as an explicitly labeled
-/// preview. The build's own `muse schema generate-json-schema --out` export
-/// is the vendored bundle, and its release manifest publishes this digest as
-/// `msp_schema_fingerprint`. Over 1.4.25, 1.4.26 adds only the optional
+/// Stable-surface fingerprint of the Muse 1.4.26 surface (schema version 1),
+/// validated on the `1.4.26-R9515.1` canary build, whose release manifest
+/// publishes this digest as `msp_schema_fingerprint`. Over 1.4.25, 1.4.26 adds only the optional
 /// `WorkflowChild.modelId` member and the resume-side
 /// `ResumedPrunedSubagent` definition (with `endedWorkflowRunId`,
 /// `parentSubagentId`, and `subagentId`); methods, notifications, requests,
 /// errors, capabilities, and requirements are unchanged, and the
-/// compatibility epoch remains 0.
+/// compatibility epoch remains 0. The vendored corpus has since moved to the
+/// 1.4.28 surface.
 pub const HOST_1426_FINGERPRINT: &str =
     "sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54";
 
+/// Stable-surface fingerprint of the Muse 1.4.28 surface (schema version 1),
+/// the build the stable channel serves as `1.4.28-R10562.1`. The vendored
+/// bundle is both that build's own `muse schema generate-json-schema --out`
+/// export and SDK `98e9647`'s `schema/msp/stable/` (byte-identical), and the
+/// release manifest publishes this digest as `msp_schema_fingerprint`. Muse
+/// 1.4.27 has no pinned build or SDK revision here and is unclassified. Over
+/// 1.4.26, 1.4.28 adds the optional `ToolCall` `Item.releaseCause`,
+/// `ModelVisibleContent.outputRef`, `SkillCatalogEntry.aliases`, and
+/// `SessionTokenUsageParams.refusal` members (with the `ReleaseCause` and
+/// `TokenUsageRefusal` definitions), the `package` `PluginSource` value, and
+/// the `setupRequired` sandbox-unavailable reason; methods, notifications,
+/// requests, errors, capabilities, and requirements are unchanged, and the
+/// compatibility epoch remains 0.
+pub const HOST_1428_FINGERPRINT: &str =
+    "sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5";
+
 /// Fingerprint of the vendored stable surface (schema version 1), the Muse
-/// 1.4.26 canary surface. The constant aliases [`HOST_1426_FINGERPRINT`]: one
+/// 1.4.28 surface of SDK `98e9647`. The constant aliases [`HOST_1428_FINGERPRINT`]: one
 /// table entry and one match arm cover both the corpus check in
 /// `corpus_tests` and the `sdk-manifest` row in [`selftest_lines`].
-pub const SDK_MANIFEST_FINGERPRINT: &str = HOST_1426_FINGERPRINT;
+pub const SDK_MANIFEST_FINGERPRINT: &str = HOST_1428_FINGERPRINT;
 
 /// Compatibility epoch of the vendored stable surface: the count of declared
 /// non-additive advances of the stable surface, recorded at the bundle's root
@@ -297,7 +311,7 @@ pub const SDK_COMPATIBILITY_EPOCH: u64 = 0;
 /// [`SDK_MANIFEST_FINGERPRINT`] still fails there.
 #[cfg(test)]
 pub const SDK_SCHEMA_SHA256: &str =
-    "f477959cf578d98a5c98044c9d4a4f7faf4aa48e860cec8e6a6661774705f0a3";
+    "d600c0c793cb50596bc618268e9a5efce7f05f80676f2207a58f12c7e7561240";
 
 /// Fingerprint embedded in the SDK conformance-transcript fixtures. It is
 /// deliberately distinct from every host fingerprint and must never be
@@ -425,7 +439,11 @@ fn table_entry(fingerprint: &str) -> Option<(Status, &'static str)> {
         ),
         HOST_1426_FINGERPRINT => (
             Status::Tested,
-            "validated against live host 1.4.26-R9515.1; the vendored 1.4.26 canary export",
+            "validated against live host 1.4.26-R9515.1; the previously vendored 1.4.26 canary export",
+        ),
+        HOST_1428_FINGERPRINT => (
+            Status::Tested,
+            "validated against live host 1.4.28-R10562.1; the vendored SDK 98e9647 surface",
         ),
         TRANSCRIPT_FIXTURE_FINGERPRINT => (
             Status::Fixture,
@@ -534,6 +552,7 @@ pub fn selftest_lines(adapter_version: &str) -> Vec<String> {
         (HOST_1423_FINGERPRINT, "host-1.4.23"),
         (HOST_1425_FINGERPRINT, "host-1.4.25"),
         (HOST_1426_FINGERPRINT, "host-1.4.26"),
+        (HOST_1428_FINGERPRINT, "host-1.4.28"),
         (TRANSCRIPT_FIXTURE_FINGERPRINT, "transcript-fixture"),
     ] {
         let c = classify(Some(SUPPORTED_SCHEMA_VERSION), fp);
@@ -559,15 +578,16 @@ mod tests {
     }
 
     #[test]
-    fn sdk_manifest_surface_is_the_1_4_26_surface() {
-        // The vendored stable bundle is the 1.4.26-R9515.1 build's export.
-        // Its release manifest publishes this digest, so the surface
-        // classifies as tested.
+    fn sdk_manifest_surface_is_the_1_4_28_surface() {
+        // The vendored stable bundle is SDK 98e9647's, byte-identical to the
+        // 1.4.28-R10562.1 build's export. That build's release manifest
+        // publishes this digest, so the surface classifies as tested.
         assert_eq!(
             SDK_MANIFEST_FINGERPRINT,
-            "sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54"
+            "sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5"
         );
-        assert_eq!(SDK_MANIFEST_FINGERPRINT, HOST_1426_FINGERPRINT);
+        assert_eq!(SDK_MANIFEST_FINGERPRINT, HOST_1428_FINGERPRINT);
+        assert_ne!(SDK_MANIFEST_FINGERPRINT, HOST_1426_FINGERPRINT);
         assert_ne!(SDK_MANIFEST_FINGERPRINT, HOST_1425_FINGERPRINT);
         assert_ne!(SDK_MANIFEST_FINGERPRINT, HOST_1423_FINGERPRINT);
         let c = classify(Some(1), SDK_MANIFEST_FINGERPRINT);
@@ -766,12 +786,23 @@ mod tests {
     }
 
     #[test]
-    fn host_1426_fingerprint_is_tested() {
+    fn host_1426_fingerprint_stays_tested() {
         let c = classify(Some(1), HOST_1426_FINGERPRINT);
         assert_eq!(c.status, Status::Tested);
         assert_eq!(
             c.detail,
-            "validated against live host 1.4.26-R9515.1; the vendored 1.4.26 canary export"
+            "validated against live host 1.4.26-R9515.1; the previously vendored 1.4.26 canary export"
+        );
+        assert!(!c.is_fatal());
+    }
+
+    #[test]
+    fn host_1428_fingerprint_is_tested() {
+        let c = classify(Some(1), HOST_1428_FINGERPRINT);
+        assert_eq!(c.status, Status::Tested);
+        assert_eq!(
+            c.detail,
+            "validated against live host 1.4.28-R10562.1; the vendored SDK 98e9647 surface"
         );
         assert!(!c.is_fatal());
     }
@@ -897,7 +928,7 @@ mod tests {
         assert!(lines[0].contains("adapter=0.2.5"));
         assert!(lines[0].contains("host=offline"));
         assert!(lines[0].contains("compatibility_epoch=0 "));
-        assert_eq!(lines.len(), 25);
+        assert_eq!(lines.len(), 26);
         assert!(lines.iter().any(|l| l.contains("kind=sdk-manifest")));
         assert!(lines.iter().any(|l| l.contains("kind=host-1.2.1")));
         assert!(lines.iter().any(|l| l.contains("kind=host-1.3.0")));
@@ -920,6 +951,7 @@ mod tests {
         assert!(lines.iter().any(|l| l.contains("kind=host-1.4.23")));
         assert!(lines.iter().any(|l| l.contains("kind=host-1.4.25")));
         assert!(lines.iter().any(|l| l.contains("kind=host-1.4.26")));
+        assert!(lines.iter().any(|l| l.contains("kind=host-1.4.28")));
         assert!(lines.iter().any(|l| l.contains("kind=transcript-fixture")));
     }
 }
