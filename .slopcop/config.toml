@@ -1,0 +1,44 @@
+[check]
+# Out of the static check: only production code and its tests are checked.
+# A path here is ignored always, unless [review] non_code names it too.
+# No Markdown is embedded in the binary (the only include_str! calls read
+# src/*.rs), so every Markdown path below is documentation, not product code.
+exclude = [
+  # Non-code review (also listed under [review] non_code below).
+  "docs/**",                           # human-facing docs: ACP extensions, auto-review, event matrix, npm publishing
+  "/README.md",                        # project README (also copied into the npm package as its readme)
+  "/CHANGELOG.md",                     # release notes written by hand
+  "/ROADMAP.md",                       # living roadmap; tests read its section 9 table, the tests stay
+  "/CONTRIBUTING.md",                  # contribution guide
+  "/RELEASING.md",                     # release process guide
+  "/SECURITY.md",                      # security policy
+  "/AGENTS.md",                        # contributor instructions for agents
+  "crates/muse-msp-client/README.md",  # the MSP client crate's README
+  "fuzz/README.md",                    # how to run the fuzz target; the harness stays
+  ".github/pull_request_template.md",  # PR checklist naming the verification commands
+  # Ignore always.
+  ".agents/**",                        # agent ExecPlans and design notes, records of past work, not shipped
+  "tests/protocol/**",                 # vendored MSP schema and recorded transcripts with their manifests, license and provenance; the tests that load them stay
+  "fuzz/seeds/**",                     # fuzz seed corpus; fuzz_targets/ and invariants.rs stay
+  "crates/muse-msp-client/examples/**",  # toy usage example of the client crate, not shipped
+  "Cargo.lock",                        # generated lockfiles (root and fuzz/)
+  "/LICENSE",                          # legal text
+  "/NOTICE",                           # attribution text
+  "/CODE_OF_CONDUCT.md",               # community boilerplate, says nothing about the code
+]
+
+[review]
+# Non-code review: the reviewers read these as documentation.
+non_code = [
+  "docs/**",
+  "/README.md",
+  "/CHANGELOG.md",
+  "/ROADMAP.md",
+  "/CONTRIBUTING.md",
+  "/RELEASING.md",
+  "/SECURITY.md",
+  "/AGENTS.md",
+  "crates/muse-msp-client/README.md",
+  "fuzz/README.md",
+  ".github/pull_request_template.md",
+]
