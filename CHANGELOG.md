@@ -11,11 +11,8 @@
   adapter's reply to a non-UTF-8 editor frame is now the bare error, and its
   test finds that error by code instead of by the echoed text. The adapter's
   three feature flags all still exist. The lock refresh behind it moves `serde`
-  to 1.0.230, `indexmap` to 2.15, and `jiff` to 1.1.1, and `uuid` stays at
-  1.26.1 because 1.29 needs Rust 1.89 and the minimum is 1.88. `chrono` stays
-  at 0.4.45: only `serde_with`'s optional `chrono` feature lists it, so nothing
-  compiles it, and 0.4.46 draws a known-vulnerability finding (RUSTSEC-2026-0543,
-  unmaintained) from SlopCop.
+  to 1.0.230, `chrono` to 0.4.46, `indexmap` to 2.15, and `jiff` to 1.1.1, and
+  `uuid` stays at 1.26.1 because 1.29 needs Rust 1.89 and the minimum is 1.88.
 - Retry `/rename` once, after a 750 ms pause and under a fresh command id,
   when the host refuses it with `naming_unavailable`. The host marks that
   refusal non-retryable, but it has been seen right after `session/start` and
