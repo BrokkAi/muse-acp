@@ -926,7 +926,7 @@ pub fn usage(
     meta: Option<Meta>,
 ) -> Note {
     if ver == 2 {
-        let mut update = s2::UsageUpdate::new(used, size).meta(meta);
+        let mut update = s2::UsageUpdate::new().used(used).size(size).meta(meta);
         if let Some((amount, currency, cost_meta)) = cost {
             update = update.cost(s2::Cost::new(amount, currency).meta(cost_meta));
         }

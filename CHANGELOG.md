@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Move to version 5.9.0 of the ACP Rust SDK (`agent-client-protocol`, schema
+  1.25.0) from 5.6.1 (schema 1.22.0). An editor sees the same frames: the only
+  source change follows the ACP v2 `usage_update` payload, whose `used` and
+  `size` the newer schema sets through builders instead of constructor
+  arguments. Since 5.7.0 the SDK no longer echoes a rejected input line back in
+  its `-32700` parse error, because the line can hold private input; the
+  adapter's reply to a non-UTF-8 editor frame is now the bare error, and its
+  test finds that error by code instead of by the echoed text. The adapter's
+  three feature flags all still exist. The lock refresh behind it moves `serde`
+  to 1.0.230, `chrono` to 0.4.46, `indexmap` to 2.15, and `jiff` to 1.1.1, and
+  `uuid` stays at 1.26.1 because 1.29 needs Rust 1.89 and the minimum is 1.88.
 - Retry `/rename` once, after a 750 ms pause and under a fresh command id,
   when the host refuses it with `naming_unavailable`. The host marks that
   refusal non-retryable, but it has been seen right after `session/start` and

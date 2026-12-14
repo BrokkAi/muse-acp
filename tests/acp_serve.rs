@@ -17269,8 +17269,10 @@ fn invalid_utf8_editor_frame_is_rejected_without_disconnect() {
         .write_all(b"{\"method\":\"session/prompt\",\"params\":\"\xff\"}\n")
         .unwrap();
     c.stdin.flush().unwrap();
-    let error = c.wait_for("invalid UTF-8", Duration::from_secs(5));
-    assert!(error.contains("-32700"), "{error}");
+    let error = c.wait_for("-32700", Duration::from_secs(5));
+    // The SDK stopped echoing the rejected line in 5.7.0, since it can hold
+    // private input, so the error frame carries only the code.
+    assert!(!error.contains("invalid UTF-8"), "{error}");
     let id = c.prompt(&sid, "healthy next frame");
     let frame = c.wait_for(&format!("\"id\":{id}"), Duration::from_secs(15));
     assert!(frame.contains("\"stopReason\":\"end_turn\""), "{frame}");
