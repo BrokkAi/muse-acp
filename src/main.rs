@@ -6934,17 +6934,40 @@ fn handle_acp(
                     send_host_error(stdout, &id, &error, -32010, &err_message(&error));
                     return;
                 }
-                let cmd = host.mint_cmd("cmd-");
-                let mut params = format!(
-                    "{{\"commandId\":{},\"sessionId\":{}",
-                    esc(&cmd),
-                    esc(&msp_sid)
-                );
-                for (key, value) in &fields {
-                    params.push_str(&format!(",{}:{}", esc(key), j_to_string(value)));
+                let command_params = |cmd: &str| {
+                    let mut params = format!(
+                        "{{\"commandId\":{},\"sessionId\":{}",
+                        esc(cmd),
+                        esc(&msp_sid)
+                    );
+                    for (key, value) in &fields {
+                        params.push_str(&format!(",{}:{}", esc(key), j_to_string(value)));
+                    }
+                    params.push('}');
+                    params
+                };
+                let mut outcome = host.command(&method, &command_params(&host.mint_cmd("cmd-")));
+                // The host's session-name authority can refuse a rename with
+                // `naming_unavailable` right after `session/start`, or while
+                // many hosts compete for the machine (#471, #508), and marks
+                // that refusal non-retryable. A rename is idempotent and the
+                // refused command changed nothing, so one retry under a fresh
+                // command id after a short pause cannot double-apply; a
+                // second refusal is reported as the host's own.
+                if method == "session/rename"
+                    && outcome
+                        .as_ref()
+                        .err()
+                        .is_some_and(msp::is_naming_unavailable)
+                {
+                    log(&format!(
+                        "{method} rejected with naming_unavailable; retrying once after {} ms",
+                        RENAME_NAMING_RETRY_DELAY.as_millis()
+                    ));
+                    std::thread::sleep(RENAME_NAMING_RETRY_DELAY);
+                    outcome = host.command(&method, &command_params(&host.mint_cmd("cmd-")));
                 }
-                params.push('}');
-                match host.command(&method, &params) {
+                match outcome {
                     Ok(accepted) => {
                         // A goal verb that woke an idle session names the
                         // fresh goal turn it launched; on a busy session the
@@ -9486,6 +9509,12 @@ fn parse_compact_command(text: &str) -> Option<String> {
     }
     Some(rest.trim().to_string())
 }
+
+/// How long `/rename` waits before its one retry of a `naming_unavailable`
+/// refusal. The host's rename task has been seen to stall for about a second
+/// under load (#508), so the pause is short next to that and long next to the
+/// readiness window a fresh session can have (#471).
+const RENAME_NAMING_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(750);
 
 /// Parse a `/rename <name>` protocol command into the requested session name.
 /// Returns `None` when the text is not a `/rename` command (a leading space

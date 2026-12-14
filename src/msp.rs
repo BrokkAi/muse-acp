@@ -1320,6 +1320,14 @@ pub fn rejection_reason(e: &J) -> Option<&str> {
     data.get("reason")?.as_str()
 }
 
+/// A `session/rename` the host refused because its session-name authority was
+/// not available (`commandRejected` with reason `naming_unavailable`). The
+/// host marks it non-retryable, yet it has been seen to clear within a second
+/// (#471, #508).
+pub fn is_naming_unavailable(e: &J) -> bool {
+    rejection_reason(e) == Some("naming_unavailable")
+}
+
 /// Older Muse hosts do not know the 1.3.0 session-default method. Keep the
 /// existing per-turn reasoning path usable on those hosts.
 pub fn is_method_not_found(e: &J) -> bool {
@@ -1369,9 +1377,9 @@ pub fn output_unavailable_data(error: &J) -> J {
 mod tests {
     use super::{
         ExitKind, ExitMessage, HANDLED_SERVER_REQUESTS, HostFlags, SESSION_HOST_ARGS,
-        TRUST_WORKSPACE, command_timeout, host_env_args, is_session_configuration_conflict,
-        rejection_reason, session_profile_hint, session_suffix, without_duplicate_config_args,
-        without_repeated_trust,
+        TRUST_WORKSPACE, command_timeout, host_env_args, is_naming_unavailable,
+        is_session_configuration_conflict, rejection_reason, session_profile_hint, session_suffix,
+        without_duplicate_config_args, without_repeated_trust,
     };
     use crate::json::parse_json;
     use muse_msp_client::classify_exit_parts;
@@ -1567,6 +1575,15 @@ mod tests {
             rejection_reason(&parse_json(r#"{"code":-32603}"#).unwrap()),
             None
         );
+        assert!(is_naming_unavailable(&error(
+            r#"{"kind":"commandRejected","reason":"naming_unavailable","retryable":false}"#
+        )));
+        assert!(!is_naming_unavailable(&error(
+            r#"{"kind":"commandRejected","reason":"runtime_busy"}"#
+        )));
+        assert!(!is_naming_unavailable(&error(
+            r#"{"kind":"internal","reason":"naming_unavailable"}"#
+        )));
         assert!(is_session_configuration_conflict(&error(
             r#"{"kind":"commandRejected","reason":"session_configuration_conflict"}"#
         )));

@@ -5813,6 +5813,13 @@ fn methods_outside_the_negotiated_schema_are_not_found() {
         ),
         ("shutdown", "null"),
         ("exit", "null"),
+        // Muse has no provider-endpoint surface to map these onto (#316).
+        ("providers/list", "{}"),
+        (
+            "providers/set",
+            r#"{"providerId":"p","apiType":"openai","baseUrl":"https://example.invalid"}"#,
+        ),
+        ("providers/disable", r#"{"providerId":"p"}"#),
     ];
     let v1_only = [
         (
@@ -7375,6 +7382,66 @@ fn rename_slash_command_maps_to_host_method() {
                 .count(),
             1,
             "only the first /rename reaches the host: {methods}"
+        );
+        c.finish();
+    }
+}
+
+/// The `commandId`s of every `session/rename` the fake host received.
+fn rename_command_ids(c: &Client) -> Vec<String> {
+    let input = std::fs::read_to_string(format!("{}.input", c.fake_log)).unwrap_or_default();
+    input
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|params| params.get("name").is_some())
+        .filter_map(|params| params["commandId"].as_str().map(str::to_string))
+        .collect()
+}
+
+#[test]
+fn rename_retries_a_naming_unavailable_rejection_once() {
+    // The host's session-name authority can refuse a rename with the
+    // non-retryable `naming_unavailable` right after `session/start` or under
+    // load (#471, #508). `/rename` is idempotent, so the adapter retries it
+    // once under a fresh command id instead of failing the user's command.
+    for ver in [1, 2] {
+        let mut c = Client::spawn("quiet", &[("FAKE_RENAME_NAMING_UNAVAILABLE", "1")]);
+        let sid = c.new_session(ver, "");
+        let pid = c.prompt(&sid, "/rename Retried name");
+        let frame = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+        assert!(
+            frame.contains("\"result\"") && !frame.contains("\"error\""),
+            "v{ver} the retried rename must settle as a success: {frame}"
+        );
+        let renamed = c.wait_for("\"title\":\"Retried name\"", Duration::from_secs(15));
+        assert!(
+            renamed.contains("\"sessionUpdate\":\"session_info_update\""),
+            "v{ver} the retry must retitle the ACP session: {renamed}"
+        );
+        let ids = rename_command_ids(&c);
+        assert_eq!(ids.len(), 2, "v{ver} one rejection, one retry: {ids:?}");
+        assert_ne!(ids[0], ids[1], "v{ver} the retry needs a fresh id: {ids:?}");
+        c.finish();
+    }
+}
+
+#[test]
+fn rename_reports_a_second_naming_unavailable_rejection() {
+    // One retry is the whole policy: a host that keeps refusing is reported
+    // with its own typed error, not retried in a loop.
+    for ver in [1, 2] {
+        let mut c = Client::spawn("quiet", &[("FAKE_RENAME_NAMING_UNAVAILABLE", "2")]);
+        let sid = c.new_session(ver, "");
+        let pid = c.prompt(&sid, "/rename Refused twice");
+        let frame = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+        assert!(
+            frame.contains("\"error\"") && frame.contains("naming_unavailable"),
+            "v{ver} the second refusal must surface the host's reason: {frame}"
+        );
+        assert_eq!(
+            rename_command_ids(&c).len(),
+            2,
+            "v{ver} exactly one retry reaches the host"
         );
         c.finish();
     }
