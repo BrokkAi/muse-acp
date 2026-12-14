@@ -196,6 +196,11 @@ a silent rename. FAKE_SERVER_VERSION decides whether that gate applies: a
 1.4.8+ version withholds the capability, while an older version merely
 ignores the unknown name and the adapter keeps driving `session/rename`.
 
+FAKE_RENAME_NAMING_UNAVAILABLE=N rejects the first N `session/rename`
+requests with the live non-retryable `commandRejected` reason
+`naming_unavailable` (#471, #508); later ones succeed. Each rejected request
+is also logged to FAKE_INPUT, so a test can count the attempts.
+
 Computer use: `computerUseSetup` and `computerUseHostSetup` are granted
 independently when requested. FAKE_NO_COMPUTER_USE=1 withholds the
 per-session grant; FAKE_NO_COMPUTER_USE_HOST=1 withholds the host grant.
@@ -523,6 +528,10 @@ def log_input(params):
     path = os.environ.get("FAKE_INPUT", "")
     if path:
         append_line(path, json.dumps(params))
+
+
+# Remaining `session/rename` requests to reject with `naming_unavailable`.
+RENAME_REJECTIONS_LEFT = [int(os.environ.get("FAKE_RENAME_NAMING_UNAVAILABLE", "0") or 0)]
 
 
 SEND_LOCK = threading.Lock()
@@ -3596,6 +3605,16 @@ def main():
                           "error": {"code": -32601,
                                     "message": "method not found: session/setReasoningEffort",
                                     "data": {"kind": "methodNotFound"}}})
+                    continue
+                if method == "session/rename" and RENAME_REJECTIONS_LEFT[0] > 0:
+                    RENAME_REJECTIONS_LEFT[0] -= 1
+                    log_input(msg.get("params", {}))
+                    send({"jsonrpc": "2.0", "id": ident,
+                          "error": {"code": -32030,
+                                    "message": "session/rename command rejected: naming_unavailable",
+                                    "data": {"kind": "commandRejected",
+                                             "reason": "naming_unavailable",
+                                             "retryable": False}}})
                     continue
                 if (method == "session/delete"
                         and os.environ.get("FAKE_DELETE_REJECT")):

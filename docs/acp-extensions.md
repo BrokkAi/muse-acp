@@ -73,6 +73,23 @@ with `session/resume` (with `replayFrom` to replay history; there is no
 option; the legacy unstable `session/set_model` is not served. Closing stdin
 ends the session; there is no `shutdown` or `exit` method.
 
+### ACP provider configuration is not supported
+
+The adapter does not serve ACP's unstable provider-configuration methods
+(`providers/list`, `providers/set`, and `providers/disable`) and does not
+advertise the `providers` capability, so each call gets `-32601`.
+
+Muse's session protocol gives the adapter nothing to map them onto. The pinned
+stable schema (`tests/protocol/stable`, Muse 1.4.28) has no method that reads
+or writes a provider endpoint. `providerId` appears only as a routing field,
+on `session/start`, the model catalog, `session/setModel` selections, and the
+model-change notifications. No member carries an API type or a base URL, and
+the only `headers` member belongs to the streamable-HTTP MCP server config.
+Muse's experimental schema bundle is not vendored here, so this finding covers
+the stable surface only. Revisit it when a Muse release adds a method that
+lists or sets a provider's endpoint
+([#316](https://github.com/BrokkAi/muse-acp/issues/316)).
+
 ### Native subagents
 
 A Muse subagent's child session is announced on its parent session and the

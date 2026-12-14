@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Retry `/rename` once, after a 750 ms pause and under a fresh command id,
+  when the host refuses it with `naming_unavailable`. The host marks that
+  refusal non-retryable, but it has been seen right after `session/start` and
+  under load, and a rename is idempotent, so one retry cannot double-apply. A
+  second refusal is still reported with the host's own reason. This mitigates
+  the intermittent live rename failures in #471 and #508; the host-side cause
+  is not yet identified.
+- Record that ACP's unstable provider-configuration methods
+  (`providers/list`, `providers/set`, `providers/disable`) stay unsupported:
+  the pinned Muse 1.4.28 stable schema has no provider-endpoint method or
+  field to map them onto. `docs/acp-extensions.md` has the finding, and a test
+  pins the `-32601` answer (#316).
+
 ## 0.28.0
 
 - Invalidate a session's editor bridge token when the ACP session closes or is
