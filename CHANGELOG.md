@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.29.0
 
 - Move to version 5.9.0 of the ACP Rust SDK (`agent-client-protocol`, schema
   1.25.0) from 5.6.1 (schema 1.22.0). An editor sees the same frames: the only
@@ -44,6 +44,8 @@
   the pinned Muse 1.4.32 stable schema has no provider-endpoint method or
   field to map them onto. `docs/acp-extensions.md` has the finding, and a test
   pins the `-32601` answer (#316).
+- Track the remaining Muse 1.4.32 experimental and metadata additions as
+  follow-up issues #515 through #528.
 
 ## 0.28.0
 
