@@ -27,6 +27,11 @@
   the Linux and Windows x64 nightly matrix and becomes the macOS arm64 pin.
   Muse 1.4.28 remains the stable-channel build, so 1.4.32 is an explicitly
   labeled canary preview. The nightly support floor is still Muse 1.4.11.
+- Never fall back to a bare `muse` when no Windows launcher is found, and
+  ignore a relative `MUSE_INSTALL_DIR` on both platforms. A bare name lets
+  Windows `CreateProcess` search the current directory for `muse.exe`, and a
+  relative installer directory resolves inside the workspace instead of an
+  absolute install location.
 - Retry `/rename` once, after a 750 ms pause and under a fresh command id,
   when the host refuses it with `naming_unavailable`. The host marks that
   refusal non-retryable, but it has been seen right after `session/start` and

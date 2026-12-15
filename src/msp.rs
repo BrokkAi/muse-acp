@@ -312,10 +312,25 @@ pub fn muse_cli() -> String {
         }),
     );
     if cfg!(windows) {
+        let fallback = windows_missing_launcher(install_dir.as_deref());
         return find_windows_launcher(path_dirs.into_iter().chain(install_dir), "muse")
-            .unwrap_or_else(|| "muse".to_string());
+            .unwrap_or(fallback);
     }
     find_unix_launcher(path_dirs.into_iter(), install_dir.as_deref(), "muse")
+}
+
+/// The path reported when no Windows launcher is found. It must be absolute:
+/// a bare `muse` would let `CreateProcess` search the current directory,
+/// which is often an untrusted workspace, for `muse.exe`.
+fn windows_missing_launcher(install_dir: Option<&std::path::Path>) -> String {
+    if let Some(dir) = install_dir.filter(|dir| dir.is_absolute()) {
+        return dir.join("muse.exe").to_string_lossy().into_owned();
+    }
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_string());
+    format!(
+        "{}\\muse-acp-no-muse-on-path\\muse.exe",
+        drive.trim_end_matches(['\\', '/'])
+    )
 }
 
 /// Where Muse's official installer puts `muse`: `MUSE_INSTALL_DIR` when set,
@@ -363,9 +378,12 @@ fn find_unix_launcher(
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(stem))
         .find(|candidate| candidate.is_file());
-    let fallback = install_dir.map(|dir| dir.join(stem)).unwrap_or_else(|| {
-        std::path::PathBuf::from("/").join(format!("muse-acp-no-{stem}-on-path"))
-    });
+    let fallback = install_dir
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join(stem))
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from("/").join(format!("muse-acp-no-{stem}-on-path"))
+        });
     found
         .unwrap_or(fallback)
         .into_os_string()
@@ -2074,6 +2092,17 @@ mod authentication_tests {
             first.join("muse.cmd").to_str()
         );
         assert_eq!(find_windows_launcher(dirs(), "absent"), None);
+
+        // A missing launcher must still report an absolute path, never the
+        // bare name `muse`, which CreateProcess would resolve in the cwd.
+        let fallback = windows_missing_launcher(Some(&first));
+        assert_eq!(fallback, first.join("muse.exe").to_str().unwrap());
+        let relative_fallback = windows_missing_launcher(Some(std::path::Path::new("bin")));
+        assert!(
+            relative_fallback.contains(":\\") || relative_fallback.starts_with('\\'),
+            "fallback must be rooted: {relative_fallback}"
+        );
+        assert_ne!(relative_fallback, "muse");
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&relative);
     }
@@ -2109,8 +2138,17 @@ mod authentication_tests {
         let install = root.join("install");
         std::fs::create_dir_all(&install).unwrap();
         assert_eq!(
-            find_unix_launcher(vec![relative.clone()].into_iter(), Some(&install), "muse",),
+            find_unix_launcher(vec![relative.clone()].into_iter(), Some(&install), "muse"),
             install.join("muse").to_str().unwrap()
+        );
+        // A relative installer directory is not an absolute fallback either.
+        assert_eq!(
+            find_unix_launcher(
+                vec![relative.clone()].into_iter(),
+                Some(std::path::Path::new("relative-install")),
+                "muse"
+            ),
+            "/muse-acp-no-muse-on-path"
         );
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&relative);
