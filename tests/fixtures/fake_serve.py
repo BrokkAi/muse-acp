@@ -1090,7 +1090,13 @@ def on_turn_start(params):
         notify("item/completed", {**base, "item": {
             "itemId": "it-1", "kind": "agentMessage",
             "status": "completed", "text": "hello from fake host"}})
-        notify("turn/completed", {**base, "terminal": "completed"})
+        completed = {**base, "terminal": "completed"}
+        if SCENARIO == "happy" and os.environ.get("FAKE_TURN_FINISH_REASON"):
+            finish = os.environ["FAKE_TURN_FINISH_REASON"]
+            completed["finishReason"] = finish
+            if finish == "content_filter" and os.environ.get("FAKE_TURN_REFUSAL") == "1":
+                completed["refusal"] = {"category": "bio", "replyHadOutput": False}
+        notify("turn/completed", completed)
     elif SCENARIO == "status_flags":
         notify("session/statusChanged", {
             "sessionId": MSP_SID, "status": "paused",

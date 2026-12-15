@@ -4,22 +4,26 @@ This is a living roadmap for `muse-acp`. It records the direction that keeps the
 adapter close to Muse Session Protocol (MSP), safe around approvals and file
 access, and useful in real editor workflows.
 
-- **Last revised:** 2026-12-07
+- **Last revised:** 2026-12-15
 - **Original planning baseline:** `v0.2.5`; current release history is in
   [CHANGELOG.md](CHANGELOG.md).
 - **Protocol sources:** [Muse Code SDK][sdk] and [Muse Code Developer Docs][docs]
 - **Comparable adapter used for feature benchmarking:** [`codex-acp`][codex-acp]
-- **Reference snapshots used for this revision:** the Muse 1.4.28 stable
-  surface (stable schema version 1, compatibility epoch 0, fingerprint
-  `sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`),
-  from Muse SDK `98e9647`, byte-identical to the `1.4.28-R10562.1` build's own
+- **Reference snapshots used for this revision:** the Muse 1.4.32 canary
+  stable surface (stable schema version 1, compatibility epoch 0, fingerprint
+  `sha256:022acea0c0f8bafbacdbe79d2eae091330a14ec599b4821bf5968a850315c554`),
+  from the `1.4.32-R10975.1` build's own
   `muse schema generate-json-schema` export, validated against that build and
   pinned in the live-host matrix; the fingerprint is the live handshake's and
-  the release manifest's. The 1.4.26 canary surface
+  the release manifest's. The Muse 1.4.28 stable surface
+  (`sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`)
+  from Muse SDK `98e9647`, byte-identical to the `1.4.28-R10562.1` build's own
+  export, remains tested, and the transcript corpus is the `98e9647` SDK
+  revision. The 1.4.26 canary surface
   (`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`)
   and the 1.4.25 stable surface
   (`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`)
-  remain tested, and the transcript corpus is the `98e9647` SDK revision. Also `codex-acp` `51d6247` (v1.11.0, 2026-09-10).
+  remain tested. Also `codex-acp` `51d6247` (v1.11.0, 2026-09-10).
 
 ## Product principles
 
@@ -110,8 +114,9 @@ the verdict into richer support bundles.
   manifest no longer carries, the 1.4.18 stable bundle was that build's own
   export, the `649ca21` pin published the 1.4.20 surface, the `5fc95e5` pin
   published the 1.4.23 surface, the `e6ef4a6` pin published the 1.4.25
-  surface, the `1.4.26-R9515.1` canary build exported the 1.4.26 surface, and
-  the `98e9647` pin publishes the current 1.4.28 surface.
+  surface, the `1.4.26-R9515.1` canary build exported the 1.4.26 surface, the
+  `98e9647` pin published the 1.4.28 surface, and the `1.4.32-R10975.1`
+  canary build exports the current 1.4.32 surface.
   Host 1.2.1 reports
   `sha256:c7ff6c5d1e89cd42f803aea1f05b8e72082f2099685802473eb726903484713b`
   (schema version 1; stable surface verified additive against the vendored
@@ -342,8 +347,29 @@ the verdict into richer support bundles.
   `session/compact.ifBusy` with the `queued` status, workflow script facts and
   the current phase, and an image `sourcePath`, none of which the adapter uses,
   and removes the workflow `phasePlan` members and the retired `nodes`
-  members the adapter never read. 1.4.28 is the newest pin on Linux, Windows
-  x64, and macOS arm64, alongside 1.4.25 and 1.4.26.
+  members the adapter never read.
+  The `1.4.32-R10975.1` canary build publishes the 1.4.32 stable surface
+  (`sha256:022acea0c0f8bafbacdbe79d2eae091330a14ec599b4821bf5968a850315c554`,
+  schema version 1, compatibility epoch 0) and its own export is the vendored
+  bundle; the release manifest publishes the same fingerprint. Muse 1.4.28
+  stays the stable-channel build. No build between 1.4.28 and 1.4.32 is pinned
+  here, so those fingerprints stay unclassified. Over 1.4.28, 1.4.32 adds the
+  optional `Item.summarizerUsage`, `TurnCompletedParams.finishReason`,
+  `TurnCompletedParams.refusal`, `LastTurn.finishReason`, and
+  `LastTurn.refusal` members and the `journalError` `SessionClosedReason`
+  value, with every method, notification, request, error, capability, and
+  requirement unchanged; each addition has a §9 disposition, and a completed
+  turn's `length` and `content_filter` finish reasons now settle ACP as
+  `max_tokens` and `refusal`. On the experimental surface it adds
+  `session/setDeveloperPrompt`, `session/setModelFallback`, `skill/reload`,
+  `feedback/solicited`, `session/modelFallbackChanged`, the model-fallback
+  policy and cause fields, Google and OpenAI session endpoint overrides,
+  `cwd` on session start, resume, and worktree facts, the `steered` compaction
+  status, `TurnStart.clientOrigin`, `Item.watchStarted`, skill-import counts
+  and quarantine paths, session-load approval-ceiling facts, and
+  `ErrorData.forkValidationError`; none of these is used by the adapter.
+  1.4.32 is the newest pin on Linux, Windows x64, and macOS arm64, alongside
+  1.4.25, 1.4.26, and 1.4.28.
   Before 1.4.6, the
   Python tree and PyPI `muse-code-sdk` 1.3.1 published an intermediate
   `sha256:b1e6676d624e116e2c1b150fec3192200d2cbca8ed79898e44f8921759c7872f`
@@ -380,7 +406,7 @@ The SDK publishes generated MSP types, a schema bundle, and recorded transcripts
 The Rust adapter should consume those artifacts as conformance inputs.
 
 Status: **emissions validated and permission paths replayed.**
-`tests/protocol/` vendors the 1.4.28 stable bundle and the SDK
+`tests/protocol/` vendors the 1.4.32 stable bundle and the SDK
 `98e9647` transcript corpus (60 golden transcripts) with provenance and
 license. CI now replays
 every server-side item event through the notification fold (unknown kinds must
@@ -460,7 +486,7 @@ their first Windows evidence.
 
 **Work items**
 
-- Pin the stable-bundle source (currently SDK `98e9647`, byte-identical to the `1.4.28-R10562.1` export)
+- Pin the stable-bundle source (currently the `1.4.32-R10975.1` canary export)
   and the SDK transcript revision (currently `98e9647`, 2026-12-08), and
   vendor `schema/msp/stable/manifest.json`, `schema/msp/stable/msp.schema.json`,
   and the `schema/msp/transcripts/` corpus under `tests/protocol/`, or fetch
@@ -837,12 +863,12 @@ path, preserving the fail-closed policy from §4.
 
 **Muse 1.4.x stable-surface additions**
 
-Muse 1.4.1 through 1.4.28 grew the stable surface well past 1.3.0. The adapter
+Muse 1.4.1 through 1.4.32 grew the stable surface well past 1.3.0. The adapter
 adopts the parts that fit its ACP mapping (workspace roots, reasoning tiers,
 session delete on the hosts that serve it, `feedback/submit`, and
 `session/list` filters) and records an explicit disposition below for the
 rest, with a tracking issue where behavior remains undecided. The pinned
-1.4.28 bundle is the authority.
+1.4.32 bundle is the authority.
 The rows below record a disposition for the 1.4.x additions the adapter does
 not drive, plus `feedback/submit`, which it does; incoming notifications with
 no adapter arm stay safe because the unknown-method path in the fold logs and
@@ -1215,6 +1241,12 @@ cannot drop a member without failing CI.
 | `SessionTokenUsageParams.refusal` | Intentionally ignored | Muse 1.4.28 attaches the provider safety filter's category and whether the reply had output when a completion ends with `content_filter`. The adapter does not read the member, and ACP has no field for the filter detail beyond the turn's stop reason. |
 | `SandboxUnavailableReason.setupRequired` | Consumed | Muse 1.4.28 adds `setupRequired` to the reasons a host reports for an `unavailable` sandbox. It is logged as `reason=setupRequired` on the `host-sandbox` line and in the warning, instead of reading as `unknown`. |
 | `PluginSource.package` | Intentionally ignored | Muse 1.4.28 adds a `package` origin for plugins installed from a downloaded plugin package. Plugin origins reach the editor unchanged because `_session/plugins` returns the `plugin/list` result verbatim, so no adapter code reads the value. |
+| `Item.summarizerUsage` | Intentionally ignored | Muse 1.4.32 reports the provider usage of a compaction's summary call(s) on the completed `compaction` item. ACP's `compaction_update` has no usage field, and the adapter does not synthesize one; cumulative and per-turn usage continue to come from `session/tokenUsage`. |
+| `TurnCompletedParams.finishReason` | Mapped to ACP | Muse 1.4.32 reports how the run's last model response stopped. On a `completed` turn, `length` settles as ACP `max_tokens` and `content_filter` as `refusal`; `stop`, `tool_calls`, `other`, and unknown values stay `end_turn`. A failed or cancelled terminal keeps its existing stop reason and ACP v1 still surfaces failures as errors. |
+| `TurnCompletedParams.refusal` | Intentionally ignored | Muse 1.4.32 attaches the provider safety filter's category and whether the reply had output when `finishReason` is `content_filter`. The stop reason maps to ACP `refusal` through `finishReason`; the adapter keeps the filter detail out of logs and has no further ACP field for it. |
+| `LastTurn.finishReason` | Intentionally ignored | Muse 1.4.32 copies a turn's finish reason into `SessionReadResult.lastTurn` and `SessionResumeResult.lastTurn`. The adapter does not surface stored last-turn metadata on load or resume; live turns use `TurnCompletedParams.finishReason`. |
+| `LastTurn.refusal` | Intentionally ignored | Muse 1.4.32 copies the provider refusal detail into `lastTurn`. The adapter does not read `lastTurn`'s stored result on load or resume, and the live turn's stop reason already maps through `TurnCompletedParams.finishReason`. |
+| `SessionClosedReason.journalError` | Consumed | Muse 1.4.32 adds `journalError` to the reasons a host reports on `session/closed`. The existing `session/closed` arm logs the reason verbatim beside `idle`, `hostShutdown`, and `leave`; an unload is still not a deletion. |
 <!-- msp-1.4.x-field-matrix:end -->
 
 **Acceptance criteria**

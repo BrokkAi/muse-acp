@@ -1,42 +1,46 @@
 # Vendored Muse MSP conformance corpus
 
-- **Source:** <https://github.com/meta-models/muse-code-sdk> at
+- **Source:** the stable bundle is the `1.4.32-R10975.1` canary build's own
+  export, taken 2026-12-15; the transcript corpus is
+  <https://github.com/meta-models/muse-code-sdk> at
   `98e9647d51652e3cc0a8cffc28b360617f14fe2c`
   ("remirror: 1.4.28 from the internal source tree (tracked internally)",
-  2026-12-08), for both the stable bundle and the transcript corpus.
-- **Stable bundle (`stable/`):** the same revision's `schema/msp/stable/`
-  (`manifest.json` and `msp.schema.json`, copied byte for byte), taken
-  2026-12-08. The bundle is byte-identical to the stable 1.4.28-R10562.1
-  build's own `muse schema generate-json-schema --out DIR` export (build
-  SHA-256 `987080744b3928c3dd9b6ad1165632991b089c044609af7daec1efcd303d4202`
+  2026-12-08), because the SDK has no newer published revision than 1.4.28.
+- **Stable bundle (`stable/`):** the 1.4.32-R10975.1 canary build's own
+  `muse schema generate-json-schema --out DIR` export (`manifest.json` and
+  `msp.schema.json`, copied byte for byte; build SHA-256
+  `bfab5ab4af70a330bd9528434ebe5ec395997cc0dcfa6c11e861f93b692167f4`
   for Linux x86-64). The fingerprint recorded in `src/compat.rs`
-  (`sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`)
-  is the one a live 1.4.28 handshake reports and the official 1.4.28-R10562.1
-  release manifest publishes as `msp_schema_fingerprint`, and
+  (`sha256:022acea0c0f8bafbacdbe79d2eae091330a14ec599b4821bf5968a850315c554`)
+  is the one a live 1.4.32 handshake reports and the official
+  1.4.32-R10975.1 release manifest publishes as `msp_schema_fingerprint`, and
   `SDK_SCHEMA_SHA256` there pins the bundle bytes it belongs to
-  (`d600c0c793cb50596bc618268e9a5efce7f05f80676f2207a58f12c7e7561240`), so
+  (`9b69a2af256a2a50d1d2424b8eceabb0392426e8d9f631fc05f220f034e61cd6`), so
   the fingerprint classifies as tested. The bundle records its compatibility
-  epoch (`0`) at its root, which `SDK_COMPATIBILITY_EPOCH` pins. Muse 1.4.27
-  has no pinned build and is unclassified. Over 1.4.26, 1.4.28 adds the
-  optional `Item.releaseCause`, `ModelVisibleContent.outputRef`,
-  `SkillCatalogEntry.aliases`, and `SessionTokenUsageParams.refusal` members,
-  the `ReleaseCause` and `TokenUsageRefusal` definitions, the `package`
-  `PluginSource` value, and the `setupRequired` `SandboxUnavailableReason`
-  value, and clarifies several descriptions; methods, notifications, requests,
-  errors, capabilities, and requirements are unchanged. The
-  `stable/manifest.json` bytes are unchanged. The previous stable bundle was
-  the 1.4.26-R9515.1 canary build's own export, before it SDK `e6ef4a6`
-  (Muse 1.4.25), SDK `5fc95e5` (Muse 1.4.23), and SDK `649ca21` (Muse
-  1.4.20).
-- **Transcripts (`transcripts/`):** the same `98e9647` revision, so both
-  corpora again come from one source. Only `schema/msp/transcripts/` was
-  copied, without `schema/msp/msp.d.ts` or `schema/msp/experimental/`; the
-  revision's `python/`, `clients/`, `rust/`, and `scripts/` trees are not
-  vendored. Over the previous `e6ef4a6` corpus, two scenarios were added
-  (`approval-mode-ceiling` and `reasoning-committed-stream`) and the recorded
-  frames of the existing scenarios were regenerated for the 1.4.28 view
-  cursor. Since `07e1548` the SDK no longer writes the fingerprint into the
-  transcript manifests; it derives it from the schema bytes at build.
+  epoch (`0`) at its root, which `SDK_COMPATIBILITY_EPOCH` pins. Muse 1.4.32 is
+  a canary build; the stable channel still serves 1.4.28. No build between
+  1.4.28 and 1.4.32 is pinned here and they stay unclassified. Over 1.4.28,
+  1.4.32 adds the optional `Item.summarizerUsage`,
+  `TurnCompletedParams.finishReason`, `TurnCompletedParams.refusal`,
+  `LastTurn.finishReason`, and `LastTurn.refusal` members and the
+  `journalError` `SessionClosedReason` value, and clarifies several
+  descriptions; methods, notifications, requests, errors, capabilities, and
+  requirements are unchanged. The `stable/manifest.json` bytes are unchanged.
+  The previous stable bundle was the 1.4.28-R10562.1 build's own export, which
+  was byte-identical to SDK `98e9647`'s `schema/msp/stable/`, before it the
+  1.4.26-R9515.1 canary build's own export, SDK `e6ef4a6` (Muse 1.4.25), SDK
+  `5fc95e5` (Muse 1.4.23), and SDK `649ca21` (Muse 1.4.20).
+- **Transcripts (`transcripts/`):** the SDK `98e9647` revision's
+  `schema/msp/transcripts/`, copied without `schema/msp/msp.d.ts` or
+  `schema/msp/experimental/`; the revision's `python/`, `clients/`, `rust/`,
+  and `scripts/` trees are not vendored. The stable bundle has since moved to
+  the 1.4.32 canary build's export while the transcripts remain the 1.4.28 SDK
+  corpus; the 1.4.32 stable surface is additive, so the 1.4.28 transcripts
+  still validate against it. Over the previous `e6ef4a6` corpus, two scenarios
+  were added (`approval-mode-ceiling` and `reasoning-committed-stream`) and the
+  recorded frames of the existing scenarios were regenerated for the 1.4.28
+  view cursor. Since `07e1548` the SDK no longer writes the fingerprint into
+  the transcript manifests; it derives it from the schema bytes at build.
 - **License:** MIT — see `LICENSE.muse-code-sdk`
 - **Contents:**
   - `stable/manifest.json` — schema version (and, before `07e1548`, the

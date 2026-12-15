@@ -13,6 +13,20 @@
   three feature flags all still exist. The lock refresh behind it moves `serde`
   to 1.0.230, `chrono` to 0.4.46, `indexmap` to 2.15, and `jiff` to 1.1.1, and
   `uuid` stays at 1.26.1 because 1.29 needs Rust 1.89 and the minimum is 1.88.
+- Adopt the Muse 1.4.32 canary stable surface (`1.4.32-R10975.1`,
+  `sha256:022acea0...` at compatibility epoch 0). The vendored stable bundle
+  is that build's own `muse schema generate-json-schema` export; the transcript
+  corpus remains SDK `98e9647`'s 1.4.28 corpus. Over 1.4.28 it adds the
+  optional `Item.summarizerUsage`, `TurnCompletedParams.finishReason`,
+  `TurnCompletedParams.refusal`, `LastTurn.finishReason`, and
+  `LastTurn.refusal` members and the `journalError` `SessionClosedReason`,
+  with every table unchanged; each has a field-matrix disposition. On a
+  completed turn, Muse 1.4.32's `finishReason` now maps `length` to ACP
+  `max_tokens` and `content_filter` to ACP `refusal`; every other or unknown
+  value stays `end_turn`. The 1.4.28 fingerprint stays tested, and 1.4.32 joins
+  the Linux and Windows x64 nightly matrix and becomes the macOS arm64 pin.
+  Muse 1.4.28 remains the stable-channel build, so 1.4.32 is an explicitly
+  labeled canary preview. The nightly support floor is still Muse 1.4.11.
 - Retry `/rename` once, after a 750 ms pause and under a fresh command id,
   when the host refuses it with `naming_unavailable`. The host marks that
   refusal non-retryable, but it has been seen right after `session/start` and
@@ -22,7 +36,7 @@
   is not yet identified.
 - Record that ACP's unstable provider-configuration methods
   (`providers/list`, `providers/set`, `providers/disable`) stay unsupported:
-  the pinned Muse 1.4.28 stable schema has no provider-endpoint method or
+  the pinned Muse 1.4.32 stable schema has no provider-endpoint method or
   field to map them onto. `docs/acp-extensions.md` has the finding, and a test
   pins the `-32601` answer (#316).
 

@@ -826,7 +826,7 @@ messages:
 | `session/start`, turns, and history | `session/new`, `session/prompt`, `session/load`, `session/resume`, `session/fork` |
 | `item/delta` message text | `agent_message_chunk` |
 | `toolCall` items | `tool_call` and `tool_call_update` |
-| `turn/completed` | v1 prompt response with stop reason and usage; v2 `state_update` |
+| `turn/completed` | v1 prompt response with stop reason and usage; v2 `state_update`. Muse 1.4.32+ maps `finishReason` `length` to `max_tokens` and `content_filter` to `refusal` |
 | `approval/requested` | `session/request_permission`, answered with `approval/decide`; eligible requests can be answered directly by Auto-review |
 | `userInput/requested` | `elicitation/create` form |
 | `model/list`, `session/setModel`, `session/setApprovalMode`, `session/setReasoningEffort` | `configOptions` selectors and `session/set_config_option` |
@@ -979,23 +979,27 @@ compatibility table, and reports whether the configured Muse CLI can be invoked
 (`cli-ready` or `cli-unready`). It exits `0` even when Muse is not installed, so
 you can collect output on a machine that is still being set up.
 
-The current vendored surface is Muse 1.4.28
-(`sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`,
-compatibility epoch 0), from Muse SDK revision `98e9647`, byte-identical to the
-stable `1.4.28-R10562.1` build's own `muse schema generate-json-schema`
-export; the release manifest publishes the same fingerprint. The previous
-vendored surfaces, Muse 1.4.26 (the `1.4.26-R9515.1` canary,
-`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`)
-and Muse 1.4.25
-(`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`),
-remain recorded as tested. The 1.4.25, 1.4.26, and 1.4.28 Linux and Windows
-artifacts are pinned in the nightly matrix, and the newest build runs on macOS
-arm64. The nightly live-host support floor is Muse 1.4.11: 1.4.11 through
-1.4.15, 1.4.18, 1.4.20, 1.4.23, 1.4.25, 1.4.26, and 1.4.28 run there. Muse
-1.4.16, 1.4.17, 1.4.19, 1.4.21, 1.4.22, 1.4.24, and 1.4.27 remain
-unvalidated, so the adapter logs their fingerprints as `unknown` and still
-runs. Older fingerprints remain recorded as historical compatibility evidence
-but are no longer downloaded for every nightly run.
+The current vendored surface is the Muse 1.4.32 canary
+(`sha256:022acea0c0f8bafbacdbe79d2eae091330a14ec599b4821bf5968a850315c554`,
+compatibility epoch 0), from the `1.4.32-R10975.1` build's own
+`muse schema generate-json-schema` export; the release manifest publishes the
+same fingerprint. Muse's stable channel still serves 1.4.28, so 1.4.32 is
+labeled a canary preview. The previous stable surface, Muse 1.4.28 from SDK
+revision `98e9647`
+(`sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5`),
+and the earlier 1.4.26 canary
+(`sha256:8f4061022347a35a74dd7280ee3871006f512750a0c9ddc4d762778e9deeca54`)
+and 1.4.25
+(`sha256:6bf518067b065a503ea7d4f081a44fc056b532cf4b362a1894024863b25fb2aa`)
+surfaces remain recorded as tested. The 1.4.25, 1.4.26, 1.4.28, and 1.4.32
+Linux and Windows artifacts are pinned in the nightly matrix, and the newest
+build runs on macOS arm64. The nightly live-host support floor is Muse 1.4.11:
+1.4.11 through 1.4.15, 1.4.18, 1.4.20, 1.4.23, 1.4.25, 1.4.26, 1.4.28, and
+1.4.32 run there. Muse 1.4.16, 1.4.17, 1.4.19, 1.4.21, 1.4.22, 1.4.24, 1.4.27,
+and any release between 1.4.28 and 1.4.32 remain unvalidated, so the adapter
+logs their fingerprints as `unknown` and still runs. Older fingerprints remain
+recorded as historical compatibility evidence but are no longer downloaded for
+every nightly run.
 
 Muse 1.4.23 and later also report a compatibility epoch, which the
 `schema-compat` line logs as `compatibility_epoch=`. A newer Muse whose

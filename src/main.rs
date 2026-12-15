@@ -12276,6 +12276,7 @@ fn handle_msp(
                 .get("terminal")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
+            let finish_reason = params.get("finishReason").and_then(J::as_str);
             let original_terminal_detail = friendly_terminal_error(terminal, params);
             let error_kind = params
                 .get("error")
@@ -12354,7 +12355,7 @@ fn handle_msp(
                     // presented to ACP as a failed model run.
                     "cancelled"
                 } else {
-                    fold::stop_reason(terminal)
+                    fold::stop_reason_for_finish(terminal, finish_reason)
                 };
                 let failed =
                     terminal != "completed" && terminal != "cancelled" && !deferred_start_failure;

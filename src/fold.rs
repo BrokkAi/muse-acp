@@ -4578,12 +4578,19 @@ impl SessionFold {
     }
 }
 
-/// MSP turn terminal -> ACP stop reason (v1 + v2 share the vocabulary).
-/// `failed` and unknown terminals map to the implementation-specific
+/// MSP turn terminal and optional `finishReason` -> ACP stop reason (v1 + v2
+/// share the vocabulary). On a completed Muse 1.4.32+ turn, `length` settles
+/// as `max_tokens` and `content_filter` as `refusal`; every other or unknown
+/// word stays `end_turn`, since the schema calls an unknown finish reason
+/// inert. `failed` and unknown terminals map to the implementation-specific
 /// `_failed` (spec-sanctioned `_` prefix): never omit completion metadata.
-pub fn stop_reason(terminal: &str) -> &'static str {
+pub fn stop_reason_for_finish(terminal: &str, finish_reason: Option<&str>) -> &'static str {
     match terminal {
-        "completed" => "end_turn",
+        "completed" => match finish_reason {
+            Some("length") => "max_tokens",
+            Some("content_filter") => "refusal",
+            _ => "end_turn",
+        },
         "cancelled" => "cancelled",
         _ => "_failed",
     }
@@ -4591,9 +4598,35 @@ pub fn stop_reason(terminal: &str) -> &'static str {
 
 #[cfg(test)]
 mod corpus_tests {
-    use super::{SessionFold, max_content, sanitize_one_line, trunc};
+    use super::{SessionFold, max_content, sanitize_one_line, stop_reason_for_finish, trunc};
     use crate::json::{J, j_to_string, parse_json};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn stop_reason_maps_turn_finish_reasons_and_ignores_unknown_words() {
+        assert_eq!(stop_reason_for_finish("completed", None), "end_turn");
+        assert_eq!(
+            stop_reason_for_finish("completed", Some("length")),
+            "max_tokens"
+        );
+        assert_eq!(
+            stop_reason_for_finish("completed", Some("content_filter")),
+            "refusal"
+        );
+        assert_eq!(
+            stop_reason_for_finish("completed", Some("tool_calls")),
+            "end_turn"
+        );
+        assert_eq!(
+            stop_reason_for_finish("completed", Some("futureReason")),
+            "end_turn"
+        );
+        assert_eq!(
+            stop_reason_for_finish("cancelled", Some("content_filter")),
+            "cancelled"
+        );
+        assert_eq!(stop_reason_for_finish("failed", Some("length")), "_failed");
+    }
 
     fn transcript_paths() -> Vec<PathBuf> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/protocol/transcripts");

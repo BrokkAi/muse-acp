@@ -80,7 +80,7 @@ The adapter does not serve ACP's unstable provider-configuration methods
 advertise the `providers` capability, so each call gets `-32601`.
 
 Muse's session protocol gives the adapter nothing to map them onto. The pinned
-stable schema (`tests/protocol/stable`, Muse 1.4.28) has no method that reads
+stable schema (`tests/protocol/stable`, Muse 1.4.32) has no method that reads
 or writes a provider endpoint. `providerId` appears only as a routing field,
 on `session/start`, the model catalog, `session/setModel` selections, and the
 model-change notifications. No member carries an API type or a base URL, and

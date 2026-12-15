@@ -1577,6 +1577,41 @@ fn v2_failed_terminal_emits_detail_before_idle() {
 }
 
 #[test]
+fn completed_turn_finish_reason_maps_to_acp_stop_reason() {
+    for (finish, expected) in [
+        ("length", "max_tokens"),
+        ("content_filter", "refusal"),
+        ("tool_calls", "end_turn"),
+        ("futureReason", "end_turn"),
+    ] {
+        for ver in [1, 2] {
+            let mut env = vec![("FAKE_TURN_FINISH_REASON", finish)];
+            if finish == "content_filter" {
+                env.push(("FAKE_TURN_REFUSAL", "1"));
+            }
+            let mut c = Client::spawn("happy", &env);
+            let sid = c.new_session(ver, "");
+            let pid = c.prompt(&sid, "hi");
+            let done = c.wait_for(&format!("\"id\":{pid}"), Duration::from_secs(15));
+            if ver == 1 {
+                assert!(
+                    done.contains(&format!("\"stopReason\":\"{expected}\"")),
+                    "v1 {finish}: {done}"
+                );
+            } else {
+                c.wait_for("hello from fake host", Duration::from_secs(15));
+                let idle = c.wait_for("\"idle\"", Duration::from_secs(15));
+                assert!(
+                    idle.contains(&format!("\"stopReason\":\"{expected}\"")),
+                    "v2 {finish}: {idle}"
+                );
+            }
+            c.finish();
+        }
+    }
+}
+
+#[test]
 fn v2_quota_failure_surfaces_the_typed_limit_detail() {
     // A quota-classified failure carries a typed `QuotaDetail`. MSP tells
     // clients to branch on its presence rather than parsing the message, so
@@ -9221,16 +9256,15 @@ fn a_malformed_compatibility_epoch_reads_as_absent() {
 }
 
 #[test]
-fn sdk_manifest_fingerprint_is_the_1_4_28_surface() {
-    // The vendored stable bundle is SDK 98e9647's, byte-identical to the
-    // 1.4.28-R10562.1 build's export, and that build's release manifest
-    // publishes this digest.
+fn sdk_manifest_fingerprint_is_the_1_4_32_surface() {
+    // The vendored stable bundle is the 1.4.32-R10975.1 canary build's own
+    // export, and that build's release manifest publishes this digest.
     let mut c = Client::spawn(
         "quiet",
         &[
             (
                 "FAKE_FINGERPRINT",
-                "sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5",
+                "sha256:022acea0c0f8bafbacdbe79d2eae091330a14ec599b4821bf5968a850315c554",
             ),
             ("FAKE_COMPATIBILITY_EPOCH", "0"),
         ],
@@ -9238,7 +9272,25 @@ fn sdk_manifest_fingerprint_is_the_1_4_28_surface() {
     c.initialize(1, "");
     c.wait_stderr("status=tested", Duration::from_secs(10));
     c.wait_stderr(
-        "validated against live host 1.4.28-R10562.1; the vendored SDK 98e9647 surface",
+        "validated against live host 1.4.32-R10975.1; the 1.4.32 canary export",
+        Duration::from_secs(10),
+    );
+    c.finish();
+}
+
+#[test]
+fn the_1_4_28_fingerprint_stays_tested() {
+    let mut c = Client::spawn(
+        "quiet",
+        &[(
+            "FAKE_FINGERPRINT",
+            "sha256:ae5eb5f0dea7d3019da71f157f9e703120d4d43648fdd367bef9d15218e21ed5",
+        )],
+    );
+    c.initialize(1, "");
+    c.wait_stderr("status=tested", Duration::from_secs(10));
+    c.wait_stderr(
+        "validated against live host 1.4.28-R10562.1; the previously vendored SDK 98e9647 surface",
         Duration::from_secs(10),
     );
     c.finish();
