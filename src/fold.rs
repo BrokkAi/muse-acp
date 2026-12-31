@@ -1168,9 +1168,27 @@ impl SessionFold {
         (!fields.is_empty()).then_some(fields)
     }
 
-    /// Tool-call hold state. `held` is only true while the host holds the
-    /// call; a release is represented by absence, so remember a prior hold
-    /// and send explicit false/null to clients that merge `_meta` updates.
+    /// Whether `item` is a Muse 1.4.32+ `monitor` `toolCall` whose start result
+    /// has already been handed over while the watch keeps running
+    /// (`Item.watchStarted: true`). Only an explicit `true` counts; absent,
+    /// `false`, non-boolean, other tools, and other item kinds never carry it.
+    fn is_monitor_watch_started(item: &J) -> bool {
+        item.get("kind").and_then(J::as_str) == Some("toolCall")
+            && item
+                .get("tool")
+                .and_then(J::as_str)
+                .is_some_and(|tool| tool.eq_ignore_ascii_case("monitor"))
+            && matches!(item.get("watchStarted"), Some(J::Bool(true)))
+    }
+
+    /// Tool-call `_meta.muse` state alongside `item_muse_fields`:
+    /// - `held` / `heldFor`: `held` is only true while the host holds the call;
+    ///   a release is represented by absence, so remember a prior hold and send
+    ///   explicit false/null to clients that merge `_meta` updates.
+    /// - `backgroundTarget`: present while the call is a live candidate; cleared
+    ///   with explicit null once it settles or unregisters.
+    /// - `watchStarted`: Muse 1.4.32+ explicit `true` on a `monitor` `toolCall`
+    ///   once the start result was handed over while the watch keeps running.
     fn tool_muse_fields(&mut self, item_id: &str, item: &J) -> Option<String> {
         let held = matches!(item.get("held"), Some(J::Bool(true)));
         let held_fields = if held {
@@ -1199,7 +1217,13 @@ impl SessionFold {
             }
             _ => None,
         };
+        // Muse 1.4.32: a monitor tool call whose start result was handed over
+        // while the watch keeps running. Persists from the open `item/updated`
+        // through `item/completed` and history snapshots; absent or `false`
+        // stays omitted so editors never infer a running watch.
+        let watch_fields = Self::is_monitor_watch_started(item).then_some("\"watchStarted\":true");
         let state = Self::merge_muse_fields(held_fields.as_deref(), target_fields.as_deref());
+        let state = Self::merge_muse_fields(watch_fields, state.as_deref());
         Self::merge_muse_fields(state.as_deref(), Self::item_muse_fields(item).as_deref())
     }
 
@@ -8652,6 +8676,440 @@ mod anchor_tests {
         assert!(
             out[0].contains("\"wakeSourceDescriptions\":[\"Build watcher\",\"Test watcher\"]"),
             "{out:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod monitor_watch_started_tests {
+    use super::SessionFold;
+    use crate::json::{J, j_to_string, parse_json};
+    use crate::out::Note;
+
+    fn wrap(item: &J) -> J {
+        J::Obj(vec![("item".to_string(), item.clone())])
+    }
+
+    fn update_of(note: &Note) -> J {
+        parse_json(&note.line())
+            .unwrap()
+            .get("params")
+            .and_then(|params| params.get("update"))
+            .cloned()
+            .unwrap()
+    }
+
+    fn muse_of(update: &J) -> &J {
+        update
+            .get("_meta")
+            .and_then(|meta| meta.get("muse"))
+            .unwrap()
+    }
+
+    #[test]
+    fn monitor_watch_started_lifecycle_sets_meta_without_changing_card_fields() {
+        for ver in [1, 2] {
+            let mut fold = SessionFold::new();
+            let mut out = Vec::new();
+
+            let started = parse_json(
+                r#"{"itemId":"mon-1","kind":"toolCall","tool":"monitor","callId":"call-mon-1","status":"inProgress","revision":1,"args":{"command":"tail -f build.log","description":"Watch the build"}}"#,
+            )
+            .unwrap();
+            fold.on_item_snapshot("sid", ver, &started, &mut out);
+            assert_eq!(out.len(), 1, "v{ver}: {out:?}");
+            let initial = update_of(&out[0]);
+            let expected_update = if ver == 1 {
+                "tool_call"
+            } else {
+                "tool_call_update"
+            };
+            assert_eq!(
+                initial.get("sessionUpdate").and_then(J::as_str),
+                Some(expected_update),
+                "v{ver}"
+            );
+            assert_eq!(
+                initial.get("toolCallId").and_then(J::as_str),
+                Some("call-mon-1"),
+                "v{ver}"
+            );
+            assert_eq!(
+                initial.get("title").and_then(J::as_str),
+                Some("monitor: tail -f build.log"),
+                "v{ver}"
+            );
+            assert_eq!(
+                initial.get("status").and_then(J::as_str),
+                Some("in_progress"),
+                "v{ver}"
+            );
+            assert!(initial.get("content").is_none(), "v{ver}: {}", out[0]);
+            assert_eq!(
+                muse_of(&initial).get("itemId").and_then(J::as_str),
+                Some("mon-1"),
+                "v{ver}"
+            );
+            assert!(
+                muse_of(&initial).get("watchStarted").is_none(),
+                "v{ver}: {}",
+                out[0]
+            );
+
+            let updated = parse_json(
+                r#"{"itemId":"mon-1","kind":"toolCall","tool":"monitor","callId":"call-mon-1","status":"inProgress","revision":2,"watchStarted":true,"args":{"command":"tail -f build.log","description":"Watch the build"}}"#,
+            )
+            .unwrap();
+            out.clear();
+            fold.on_item_snapshot("sid", ver, &updated, &mut out);
+            assert_eq!(out.len(), 1, "v{ver}: {out:?}");
+            let running = update_of(&out[0]);
+            assert_eq!(
+                running.get("sessionUpdate").and_then(J::as_str),
+                Some("tool_call_update"),
+                "v{ver}"
+            );
+            assert_eq!(
+                running.get("toolCallId").and_then(J::as_str),
+                Some("call-mon-1"),
+                "v{ver}"
+            );
+            assert_eq!(
+                running.get("title").and_then(J::as_str),
+                initial.get("title").and_then(J::as_str),
+                "v{ver}: watchStarted must not change title"
+            );
+            assert_eq!(
+                running.get("status").and_then(J::as_str),
+                initial.get("status").and_then(J::as_str),
+                "v{ver}: watchStarted must not change status"
+            );
+            assert_eq!(
+                running.get("rawInput").map(j_to_string),
+                initial.get("rawInput").map(j_to_string),
+                "v{ver}: watchStarted must not change rawInput"
+            );
+            assert!(running.get("content").is_none(), "v{ver}: {}", out[0]);
+            assert_eq!(
+                muse_of(&running).get("itemId").and_then(J::as_str),
+                Some("mon-1"),
+                "v{ver}"
+            );
+            assert_eq!(
+                muse_of(&running).get("watchStarted").and_then(J::as_bool),
+                Some(true),
+                "v{ver}: {}",
+                out[0]
+            );
+
+            let completed = parse_json(
+                r#"{"itemId":"mon-1","kind":"toolCall","tool":"monitor","callId":"call-mon-1","status":"completed","revision":3,"watchStarted":true,"visibleOutput":"tick-one","outputRef":{"id":"out-mon-1","bytes":8,"available":true},"truncated":true,"args":{"command":"tail -f build.log","description":"Watch the build"}}"#,
+            )
+            .unwrap();
+            out.clear();
+            fold.on_item_completed("sid", ver, &wrap(&completed), &mut out);
+            assert_eq!(out.len(), 1, "v{ver}: {out:?}");
+            let settled = update_of(&out[0]);
+            assert_eq!(
+                settled.get("sessionUpdate").and_then(J::as_str),
+                Some("tool_call_update"),
+                "v{ver}"
+            );
+            assert_eq!(
+                settled.get("title").and_then(J::as_str),
+                Some("monitor: tail -f build.log"),
+                "v{ver}"
+            );
+            assert_eq!(
+                settled.get("status").and_then(J::as_str),
+                Some("completed"),
+                "v{ver}"
+            );
+            assert_eq!(
+                settled.get("content").map(j_to_string).as_deref(),
+                Some(r#"[{"type":"content","content":{"type":"text","text":"tick-one"}}]"#),
+                "v{ver}"
+            );
+            let muse = muse_of(&settled);
+            assert_eq!(muse.get("itemId").and_then(J::as_str), Some("mon-1"));
+            assert_eq!(
+                muse.get("outputRef")
+                    .and_then(|output| output.get("id"))
+                    .and_then(J::as_str),
+                Some("out-mon-1")
+            );
+            assert_eq!(
+                muse.get("truncated")
+                    .and_then(|cut| cut.get("source"))
+                    .and_then(J::as_str),
+                Some("host")
+            );
+            assert_eq!(
+                muse.get("watchStarted").and_then(J::as_bool),
+                Some(true),
+                "v{ver}: {}",
+                out[0]
+            );
+        }
+    }
+
+    #[test]
+    fn monitor_watch_started_is_omitted_when_absent_false_or_non_boolean() {
+        for (suffix, extra) in [
+            ("absent", ""),
+            ("false", r#","watchStarted":false"#),
+            ("null", r#","watchStarted":null"#),
+            ("string", r#","watchStarted":"true""#),
+            ("number", r#","watchStarted":1"#),
+        ] {
+            let mut fold = SessionFold::new();
+            let mut out = Vec::new();
+            let started = parse_json(&format!(
+                r#"{{"itemId":"mon-{suffix}","kind":"toolCall","tool":"monitor","callId":"call-{suffix}","status":"inProgress","revision":1{extra},"args":{{"command":"tail -f build.log"}}}}"#
+            ))
+            .unwrap();
+            fold.on_item_snapshot("sid", 2, &started, &mut out);
+            assert_eq!(out.len(), 1, "{suffix}: {out:?}");
+            let update = update_of(&out[0]);
+            assert_eq!(
+                update.get("status").and_then(J::as_str),
+                Some("in_progress"),
+                "{suffix}"
+            );
+            assert!(
+                muse_of(&update).get("watchStarted").is_none(),
+                "{suffix} must not emit watchStarted on snapshot: {}",
+                out[0]
+            );
+
+            let completed = parse_json(&format!(
+                r#"{{"itemId":"mon-{suffix}","kind":"toolCall","tool":"monitor","callId":"call-{suffix}","status":"completed","revision":2{extra},"visibleOutput":"done","args":{{"command":"tail -f build.log"}}}}"#
+            ))
+            .unwrap();
+            out.clear();
+            fold.on_item_completed("sid", 2, &wrap(&completed), &mut out);
+            assert_eq!(out.len(), 1, "{suffix}: {out:?}");
+            let update = update_of(&out[0]);
+            assert_eq!(
+                update.get("status").and_then(J::as_str),
+                Some("completed"),
+                "{suffix}"
+            );
+            assert!(
+                muse_of(&update).get("watchStarted").is_none(),
+                "{suffix} must not emit watchStarted on completion: {}",
+                out[0]
+            );
+        }
+    }
+
+    #[test]
+    fn non_monitor_tools_and_other_item_kinds_never_emit_watch_started() {
+        for tool in [
+            "bash",
+            "workspace-shell",
+            "read_file",
+            "mcp__ops__monitor",
+            "monitor_status",
+        ] {
+            let mut fold = SessionFold::new();
+            let mut out = Vec::new();
+            let item_id = format!("it-{tool}");
+            let call_id = format!("call-{tool}");
+            let started = parse_json(&format!(
+                r#"{{"itemId":"{item_id}","kind":"toolCall","tool":"{tool}","callId":"{call_id}","status":"inProgress","revision":1,"watchStarted":true,"args":{{"command":"echo hi","path":"README.md"}}}}"#
+            ))
+            .unwrap();
+            fold.on_item_snapshot("sid", 2, &started, &mut out);
+            assert!(!out.is_empty(), "{tool}: expected snapshot update");
+            let card = out
+                .iter()
+                .map(update_of)
+                .find(|u| {
+                    u.get("toolCallId").and_then(J::as_str) == Some(call_id.as_str())
+                        && u.get("_meta").is_some()
+                })
+                .unwrap();
+            assert_eq!(
+                muse_of(&card).get("itemId").and_then(J::as_str),
+                Some(item_id.as_str()),
+                "{tool}"
+            );
+            assert!(
+                muse_of(&card).get("watchStarted").is_none(),
+                "{tool} snapshot must not emit watchStarted: {out:?}"
+            );
+            assert!(
+                !crate::out::joined(&out).contains("watchStarted"),
+                "{tool}: {out:?}"
+            );
+
+            let completed = parse_json(&format!(
+                r#"{{"itemId":"{item_id}","kind":"toolCall","tool":"{tool}","callId":"{call_id}","status":"completed","revision":2,"watchStarted":true,"visibleOutput":"ok","args":{{"command":"echo hi","path":"README.md"}}}}"#
+            ))
+            .unwrap();
+            out.clear();
+            fold.on_item_completed("sid", 2, &wrap(&completed), &mut out);
+            assert!(!out.is_empty(), "{tool}: expected completion update");
+            let card = out
+                .iter()
+                .map(update_of)
+                .find(|u| {
+                    u.get("toolCallId").and_then(J::as_str) == Some(call_id.as_str())
+                        && u.get("_meta").is_some()
+                })
+                .unwrap();
+            assert_eq!(
+                muse_of(&card).get("itemId").and_then(J::as_str),
+                Some(item_id.as_str()),
+                "{tool}"
+            );
+            assert!(
+                muse_of(&card).get("watchStarted").is_none(),
+                "{tool} completion must not emit watchStarted: {out:?}"
+            );
+            assert!(
+                !crate::out::joined(&out).contains("watchStarted"),
+                "{tool}: {out:?}"
+            );
+        }
+
+        let other_kinds = [
+            r#"{"itemId":"feed-1","kind":"monitorFeed","monitorId":"m-1","monitorDescription":"Build watcher","status":"completed","revision":1,"text":"tick","watchStarted":true,"tool":"monitor"}"#,
+            r#"{"itemId":"sa-1","kind":"subagent","status":"completed","subagentId":"sub-1","agentPath":"main/reviewer/1","objective":"review","watchStarted":true,"tool":"monitor"}"#,
+            r#"{"itemId":"us-1","kind":"userShell","status":"completed","commandText":"ls","visibleOutput":"ok","watchStarted":true,"tool":"monitor"}"#,
+            r#"{"itemId":"msg-1","kind":"agentMessage","status":"completed","text":"hello","watchStarted":true,"tool":"monitor"}"#,
+            r#"{"itemId":"fut-1","kind":"futureKind","status":"completed","fallbackText":"Future row","watchStarted":true,"tool":"monitor"}"#,
+        ];
+        for raw in other_kinds {
+            let mut fold = SessionFold::new();
+            let mut out = Vec::new();
+            let item = parse_json(raw).unwrap();
+            fold.on_item_completed("sid", 2, &wrap(&item), &mut out);
+            assert!(!out.is_empty(), "expected output for {raw}");
+            assert!(
+                !crate::out::joined(&out).contains("watchStarted"),
+                "non-toolCall item must not emit watchStarted: {out:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn replayed_monitor_watch_started_handles_in_flight_settled_anchored_and_absent() {
+        let mut live_fold = SessionFold::new();
+        let mut out = Vec::new();
+        let in_flight = parse_json(
+            r#"{"itemId":"mon-live","kind":"toolCall","tool":"monitor","callId":"call-live","status":"inProgress","revision":2,"watchStarted":true,"args":{"command":"tail -f dev.log","description":"Watch dev"}}"#,
+        )
+        .unwrap();
+        live_fold.replay_history_items("sid", 2, &[in_flight], &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(live_fold.has_active_item("mon-live"));
+        let replayed = update_of(&out[0]);
+        assert_eq!(
+            replayed.get("toolCallId").and_then(J::as_str),
+            Some("call-live")
+        );
+        assert_eq!(
+            replayed.get("title").and_then(J::as_str),
+            Some("monitor: tail -f dev.log")
+        );
+        assert_eq!(
+            replayed.get("status").and_then(J::as_str),
+            Some("in_progress")
+        );
+        assert!(replayed.get("content").is_none(), "{}", out[0]);
+        assert_eq!(
+            muse_of(&replayed).get("watchStarted").and_then(J::as_bool),
+            Some(true),
+            "{}",
+            out[0]
+        );
+
+        let live_done = parse_json(
+            r#"{"itemId":"mon-live","kind":"toolCall","tool":"monitor","callId":"call-live","status":"completed","revision":3,"watchStarted":true,"visibleOutput":"ready","args":{"command":"tail -f dev.log","description":"Watch dev"}}"#,
+        )
+        .unwrap();
+        out.clear();
+        live_fold.on_item_completed("sid", 2, &wrap(&live_done), &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(!live_fold.has_active_item("mon-live"));
+        let settled = update_of(&out[0]);
+        assert_eq!(settled.get("status").and_then(J::as_str), Some("completed"));
+        assert_eq!(
+            settled.get("content").map(j_to_string).as_deref(),
+            Some(r#"[{"type":"content","content":{"type":"text","text":"ready"}}]"#)
+        );
+        assert_eq!(
+            muse_of(&settled).get("watchStarted").and_then(J::as_bool),
+            Some(true),
+            "{}",
+            out[0]
+        );
+
+        let mon_done = parse_json(
+            r#"{"itemId":"mon-done","kind":"toolCall","tool":"monitor","callId":"c-done","status":"completed","revision":3,"watchStarted":true,"visibleOutput":"watched","turnId":"t1","replayHint":{"afterItemId":"anchor-1","rowKinds":["reminderCheck"]},"args":{"command":"tail -f build.log","description":"Watch the build"}}"#,
+        )
+        .unwrap();
+        let anchor = parse_json(
+            r#"{"itemId":"anchor-1","kind":"toolCall","tool":"bash","callId":"c-anchor","status":"completed","visibleOutput":"ok","turnId":"t1","args":{"command":"true"}}"#,
+        )
+        .unwrap();
+        let mon_false = parse_json(
+            r#"{"itemId":"mon-false","kind":"toolCall","tool":"monitor","callId":"c-false","status":"completed","revision":2,"watchStarted":false,"visibleOutput":"stopped early","turnId":"t1","args":{"command":"tail -f build.log"}}"#,
+        )
+        .unwrap();
+        let mon_absent = parse_json(
+            r#"{"itemId":"mon-absent","kind":"toolCall","tool":"monitor","callId":"c-absent","status":"completed","revision":2,"visibleOutput":"older host","turnId":"t1","args":{"command":"tail -f build.log"}}"#,
+        )
+        .unwrap();
+        let batch = [mon_done, anchor, mon_false, mon_absent];
+        let mut history_fold = SessionFold::new();
+        out.clear();
+        history_fold.replay_history_items("sid", 1, &batch, &mut out);
+        assert_eq!(out.len(), 4, "{out:?}");
+        let updates: Vec<J> = out.iter().map(update_of).collect();
+        let ids: Vec<&str> = updates
+            .iter()
+            .filter_map(|u| u.get("toolCallId").and_then(J::as_str))
+            .collect();
+        assert_eq!(ids, ["c-anchor", "c-done", "c-false", "c-absent"]);
+        assert_eq!(
+            updates[1].get("title").and_then(J::as_str),
+            Some("monitor: tail -f build.log")
+        );
+        assert_eq!(
+            updates[1].get("status").and_then(J::as_str),
+            Some("completed")
+        );
+        assert_eq!(
+            updates[1].get("content").map(j_to_string).as_deref(),
+            Some(r#"[{"type":"content","content":{"type":"text","text":"watched"}}]"#)
+        );
+        let mon_done_muse = muse_of(&updates[1]);
+        assert_eq!(
+            mon_done_muse.get("itemId").and_then(J::as_str),
+            Some("mon-done")
+        );
+        assert_eq!(
+            mon_done_muse.get("watchStarted").and_then(J::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            mon_done_muse
+                .get("replayHint")
+                .and_then(|hint| hint.get("afterItemId"))
+                .and_then(J::as_str),
+            Some("anchor-1")
+        );
+        assert!(muse_of(&updates[2]).get("watchStarted").is_none());
+        assert!(muse_of(&updates[3]).get("watchStarted").is_none());
+
+        let mut second = Vec::new();
+        history_fold.replay_history_items("sid", 1, &batch, &mut second);
+        assert!(
+            second.is_empty(),
+            "replaying the same settled batch adds nothing: {second:?}"
         );
     }
 }
