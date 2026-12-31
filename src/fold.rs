@@ -442,6 +442,12 @@ pub struct SessionFold {
     /// `backgroundTarget`. Absence later means the call left the candidate
     /// set, which clients that merge `_meta` only see as an explicit null.
     background_targets: std::collections::HashSet<String>,
+    /// Open monitor tool calls whose last snapshot emitted
+    /// `_meta.muse.watchStarted: true`. If a later snapshot or replay for the
+    /// same item omits or clears the flag, emit `"watchStarted":null` once so
+    /// clients that merge `_meta` drop the stale positive without inventing a
+    /// false start refusal; settled items are removed on completion.
+    watch_started_items: std::collections::HashSet<String>,
 }
 
 /// One child of a running workflow, as the latest workflow item reported it.
@@ -539,6 +545,7 @@ impl SessionFold {
             cut_off: std::collections::HashSet::new(),
             held_items: std::collections::HashSet::new(),
             background_targets: std::collections::HashSet::new(),
+            watch_started_items: std::collections::HashSet::new(),
         }
     }
 
@@ -1188,7 +1195,9 @@ impl SessionFold {
     /// - `backgroundTarget`: present while the call is a live candidate; cleared
     ///   with explicit null once it settles or unregisters.
     /// - `watchStarted`: Muse 1.4.32+ explicit `true` on a `monitor` `toolCall`
-    ///   once the start result was handed over while the watch keeps running.
+    ///   once the start result was handed over while the watch keeps running;
+    ///   cleared once with explicit `null` if a later snapshot or replay for
+    ///   the same open item omits or clears it.
     fn tool_muse_fields(&mut self, item_id: &str, item: &J) -> Option<String> {
         let held = matches!(item.get("held"), Some(J::Bool(true)));
         let held_fields = if held {
@@ -1218,10 +1227,18 @@ impl SessionFold {
             _ => None,
         };
         // Muse 1.4.32: a monitor tool call whose start result was handed over
-        // while the watch keeps running. Persists from the open `item/updated`
-        // through `item/completed` and history snapshots; absent or `false`
-        // stays omitted so editors never infer a running watch.
-        let watch_fields = Self::is_monitor_watch_started(item).then_some("\"watchStarted\":true");
+        // while the watch keeps running. Track prior positive emissions so a
+        // later snapshot or replay for the same open item that omits or clears
+        // `watchStarted` sends explicit `null` once to clear merged client
+        // `_meta` without inventing `"watchStarted":false`.
+        let watch_fields = if Self::is_monitor_watch_started(item) {
+            self.watch_started_items.insert(item_id.to_string());
+            Some("\"watchStarted\":true")
+        } else if self.watch_started_items.remove(item_id) {
+            Some("\"watchStarted\":null")
+        } else {
+            None
+        };
         let state = Self::merge_muse_fields(held_fields.as_deref(), target_fields.as_deref());
         let state = Self::merge_muse_fields(watch_fields, state.as_deref());
         Self::merge_muse_fields(state.as_deref(), Self::item_muse_fields(item).as_deref())
@@ -4599,6 +4616,9 @@ impl SessionFold {
                 self.items.remove(&item_id);
             }
         }
+        // A settled item is deduplicated by `self.done`, so release open-item
+        // watch tracking once completion emits to avoid orphan state.
+        self.watch_started_items.remove(&item_id);
     }
 }
 
@@ -8850,6 +8870,7 @@ mod monitor_watch_started_tests {
                 "v{ver}: {}",
                 out[0]
             );
+            assert!(fold.watch_started_items.is_empty(), "v{ver}");
         }
     }
 
@@ -8900,6 +8921,7 @@ mod monitor_watch_started_tests {
                 "{suffix} must not emit watchStarted on completion: {}",
                 out[0]
             );
+            assert!(fold.watch_started_items.is_empty(), "{suffix}");
         }
     }
 
@@ -8972,6 +8994,7 @@ mod monitor_watch_started_tests {
                 !crate::out::joined(&out).contains("watchStarted"),
                 "{tool}: {out:?}"
             );
+            assert!(fold.watch_started_items.is_empty(), "{tool}");
         }
 
         let other_kinds = [
@@ -9046,6 +9069,7 @@ mod monitor_watch_started_tests {
             "{}",
             out[0]
         );
+        assert!(live_fold.watch_started_items.is_empty());
 
         let mon_done = parse_json(
             r#"{"itemId":"mon-done","kind":"toolCall","tool":"monitor","callId":"c-done","status":"completed","revision":3,"watchStarted":true,"visibleOutput":"watched","turnId":"t1","replayHint":{"afterItemId":"anchor-1","rowKinds":["reminderCheck"]},"args":{"command":"tail -f build.log","description":"Watch the build"}}"#,
@@ -9104,6 +9128,7 @@ mod monitor_watch_started_tests {
         );
         assert!(muse_of(&updates[2]).get("watchStarted").is_none());
         assert!(muse_of(&updates[3]).get("watchStarted").is_none());
+        assert!(history_fold.watch_started_items.is_empty());
 
         let mut second = Vec::new();
         history_fold.replay_history_items("sid", 1, &batch, &mut second);
@@ -9111,5 +9136,145 @@ mod monitor_watch_started_tests {
             second.is_empty(),
             "replaying the same settled batch adds nothing: {second:?}"
         );
+    }
+
+    #[test]
+    fn monitor_watch_started_clears_once_with_null_on_live_correction() {
+        let item = |status: &str, rev: u64, extra: &str| {
+            parse_json(&format!(
+                r#"{{"itemId":"mon-fix","kind":"toolCall","tool":"monitor","callId":"c-fix","status":"{status}","revision":{rev}{extra},"args":{{"command":"tail -f build.log"}}}}"#
+            ))
+            .unwrap()
+        };
+        for extra in ["", r#","watchStarted":false"#] {
+            let mut fold = SessionFold::new();
+            let mut out = Vec::new();
+            fold.on_item_snapshot(
+                "sid",
+                2,
+                &item("inProgress", 2, r#","watchStarted":true"#),
+                &mut out,
+            );
+            assert_eq!(
+                muse_of(&update_of(&out[0]))
+                    .get("watchStarted")
+                    .and_then(J::as_bool),
+                Some(true)
+            );
+
+            // Disappearance or explicit false clears stale positive once with
+            // null instead of inventing a false start refusal.
+            out.clear();
+            fold.on_item_snapshot("sid", 2, &item("inProgress", 3, extra), &mut out);
+            let cleared = update_of(&out[0]);
+            assert_eq!(
+                cleared.get("title").and_then(J::as_str),
+                Some("monitor: tail -f build.log")
+            );
+            assert_eq!(
+                cleared.get("status").and_then(J::as_str),
+                Some("in_progress")
+            );
+            assert!(
+                matches!(muse_of(&cleared).get("watchStarted"), Some(J::Null)),
+                "{extra}: {}",
+                out[0]
+            );
+            assert!(fold.watch_started_items.is_empty());
+
+            // Later snapshots and completion emit no repeat clear.
+            out.clear();
+            fold.on_item_snapshot("sid", 2, &item("inProgress", 4, extra), &mut out);
+            assert!(muse_of(&update_of(&out[0])).get("watchStarted").is_none());
+            out.clear();
+            fold.on_item_completed("sid", 2, &wrap(&item("completed", 5, extra)), &mut out);
+            assert!(muse_of(&update_of(&out[0])).get("watchStarted").is_none());
+            assert!(fold.watch_started_items.is_empty());
+        }
+    }
+
+    #[test]
+    fn monitor_watch_started_clears_once_on_changed_history_replay() {
+        let item = |status: &str, rev: u64, extra: &str| {
+            parse_json(&format!(
+                r#"{{"itemId":"mon-rep","kind":"toolCall","tool":"monitor","callId":"c-rep","status":"{status}","revision":{rev}{extra},"args":{{"command":"tail -f dev.log"}}}}"#
+            ))
+            .unwrap()
+        };
+
+        // Live open true -> changed in-flight replay without flag clears once.
+        let mut live_to_open = SessionFold::new();
+        let mut out = Vec::new();
+        live_to_open.on_item_snapshot(
+            "sid",
+            2,
+            &item("inProgress", 2, r#","watchStarted":true"#),
+            &mut out,
+        );
+        out.clear();
+        live_to_open.replay_history_items("sid", 2, &[item("inProgress", 2, "")], &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        let u = update_of(&out[0]);
+        assert!(
+            matches!(muse_of(&u).get("watchStarted"), Some(J::Null)),
+            "{}",
+            out[0]
+        );
+        assert!(live_to_open.watch_started_items.is_empty());
+        out.clear();
+        live_to_open.on_item_completed("sid", 2, &wrap(&item("completed", 3, "")), &mut out);
+        assert!(muse_of(&update_of(&out[0])).get("watchStarted").is_none());
+        assert!(live_to_open.watch_started_items.is_empty());
+
+        // Live open true -> changed settled replay with false clears once and
+        // leaves no orphan state.
+        let mut live_to_settled = SessionFold::new();
+        out.clear();
+        live_to_settled.on_item_snapshot(
+            "sid",
+            2,
+            &item("inProgress", 2, r#","watchStarted":true"#),
+            &mut out,
+        );
+        out.clear();
+        let settled = [item("completed", 3, r#","watchStarted":false"#)];
+        live_to_settled.replay_history_items("sid", 2, &settled, &mut out);
+        assert_eq!(out.len(), 1, "{out:?}");
+        let u = update_of(&out[0]);
+        assert_eq!(u.get("status").and_then(J::as_str), Some("completed"));
+        assert!(
+            matches!(muse_of(&u).get("watchStarted"), Some(J::Null)),
+            "{}",
+            out[0]
+        );
+        assert!(live_to_settled.watch_started_items.is_empty());
+        out.clear();
+        live_to_settled.replay_history_items("sid", 2, &settled, &mut out);
+        assert!(out.is_empty(), "{out:?}");
+
+        // Replayed in-flight true -> live completion without flag clears once.
+        let mut replay_to_live = SessionFold::new();
+        out.clear();
+        replay_to_live.replay_history_items(
+            "sid",
+            2,
+            &[item("inProgress", 2, r#","watchStarted":true"#)],
+            &mut out,
+        );
+        assert_eq!(
+            muse_of(&update_of(&out[0]))
+                .get("watchStarted")
+                .and_then(J::as_bool),
+            Some(true)
+        );
+        out.clear();
+        replay_to_live.on_item_completed("sid", 2, &wrap(&item("completed", 3, "")), &mut out);
+        let u = update_of(&out[0]);
+        assert!(
+            matches!(muse_of(&u).get("watchStarted"), Some(J::Null)),
+            "{}",
+            out[0]
+        );
+        assert!(replay_to_live.watch_started_items.is_empty());
     }
 }
